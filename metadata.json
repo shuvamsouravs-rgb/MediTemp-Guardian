@@ -1,0 +1,8 @@
+{
+  "name": "Remix MediTemp Guardian",
+  "description": "Smart Medicine Cold Chain Monitoring System for real-time pharmaceutical transport telemetry, ESP32 IoT integration, and excursion tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

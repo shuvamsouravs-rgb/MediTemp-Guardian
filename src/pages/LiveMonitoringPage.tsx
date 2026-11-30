@@ -1,0 +1,266 @@
+import React, { useRef, useState } from 'react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  Bell,
+  Clock,
+  Cpu,
+  Maximize2,
+  Minimize2,
+  ShieldCheck,
+  Volume2,
+  VolumeX,
+  WifiOff,
+} from 'lucide-react';
+import { useMediTemp } from '@/src/context/MediTempContext';
+import { TemperatureGauge } from '@/src/components/TemperatureGauge';
+import { TemperatureChart } from '@/src/components/TemperatureChart';
+import { DemoControlPanel } from '@/src/components/DemoControlPanel';
+import { Button } from '@/src/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/card';
+import { formatDuration } from '@/shared/safety';
+
+export const LiveMonitoringPage: React.FC = () => {
+  const {
+    state,
+    activeShipment,
+    activeMedicine,
+    activeDevice,
+    activeReadings,
+    evaluation,
+    excursionSummary,
+    sendDeviceCommand,
+  } = useMediTemp();
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [isFullscreenOverlay, setIsFullscreenOverlay] = useState(false);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement && containerRef.current?.requestFullscreen) {
+        await containerRef.current.requestFullscreen();
+        setIsFullscreenOverlay(true);
+      } else if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        setIsFullscreenOverlay(false);
+      } else {
+        setIsFullscreenOverlay((v) => !v);
+      }
+    } catch {
+      // Fallback full-viewport overlay inside iframe
+      setIsFullscreenOverlay((v) => !v);
+    }
+  };
+
+  const isDemo = state?.settings.operation_mode === 'DEMO';
+
+  const bannerTone =
+    evaluation.status === 'SAFE'
+      ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+      : evaluation.status === 'WARNING'
+      ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
+      : evaluation.status === 'CRITICAL'
+      ? 'bg-red-500/20 border-red-500/70 text-red-200'
+      : 'bg-slate-700/25 border-slate-500/40 text-slate-300';
+
+  return (
+    <div
+      ref={containerRef}
+      className={
+        isFullscreenOverlay
+          ? 'fixed inset-0 z-50 bg-[#060D1A] overflow-y-auto p-4 sm:p-6 space-y-5'
+          : 'space-y-5'
+      }
+    >
+      {/* Top Action Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-mono text-cyan-400">
+            {isDemo ? 'SIMULATED DATA' : 'LIVE ESP32 STREAM'} · {activeShipment?.shipment_code ?? 'UNASSIGNED'}
+          </p>
+          <h2 className="text-xl font-bold font-display text-white">Real-Time Cold-Chain Monitor</h2>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          {activeDevice?.buzzer_active && (
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => activeDevice && sendDeviceCommand(activeDevice.id, 'TEST_BUZZER')}
+            >
+              <VolumeX className="h-4 w-4" />
+              Silence Buzzer
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onClick={toggleFullscreen}>
+            {isFullscreenOverlay ? (
+              <>
+                <Minimize2 className="h-4 w-4" />
+                Exit Full-Screen
+              </>
+            ) : (
+              <>
+                <Maximize2 className="h-4 w-4" />
+                Full-Screen Monitor
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      {/* Prominent Status Strip */}
+      <div className={`rounded-xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 ${bannerTone}`}>
+        <div className="flex items-center gap-3">
+          {evaluation.status === 'SAFE' && <ShieldCheck className="h-7 w-7 text-emerald-400 shrink-0" />}
+          {evaluation.status === 'WARNING' && <AlertTriangle className="h-7 w-7 text-amber-400 shrink-0" />}
+          {evaluation.status === 'CRITICAL' && <AlertOctagon className="h-7 w-7 text-red-400 shrink-0" />}
+          {evaluation.status === 'SENSOR_ERROR' && <WifiOff className="h-7 w-7 text-slate-400 shrink-0" />}
+          <div>
+            <p className="text-lg font-bold font-display">{evaluation.headline}</p>
+            <p className="text-xs opacity-90 mt-0.5">{evaluation.driverAction}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-6 shrink-0 font-mono text-xs tabular-nums">
+          <div>
+            <p className="opacity-70">MEDICINE</p>
+            <p className="font-semibold text-white text-sm">{activeMedicine?.medicine_name ?? '—'}</p>
+          </div>
+          <div>
+            <p className="opacity-70">EXCURSION TIMER</p>
+            <p className={`font-bold text-lg ${excursionSummary.activeExcursion ? 'text-red-300' : 'text-white'}`}>
+              {formatDuration(
+                excursionSummary.activeExcursion
+                  ? excursionSummary.activeExcursion.duration_seconds
+                  : excursionSummary.totalExcursionSeconds
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Telemetry Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Left: Oversized Gauge + Hardware LED/Buzzer States */}
+        <Card className="lg:col-span-5 flex flex-col justify-between bg-gradient-to-b from-[#0D1D3A] to-[#0B162B]">
+          <CardHeader className="pb-2">
+            <CardTitle>Live Sensor Readout</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="flex justify-center py-2">
+              <TemperatureGauge
+                temperature={activeDevice?.sensor_connected ? activeDevice.current_temperature : null}
+                minTemp={activeMedicine?.min_temperature ?? 2.0}
+                maxTemp={activeMedicine?.max_temperature ?? 8.0}
+                warningMargin={activeMedicine?.warning_margin ?? 0.5}
+                status={evaluation.status}
+                size="lg"
+              />
+            </div>
+
+            {/* Threshold Matrix */}
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
+                <p className="text-slate-400">Safe Range</p>
+                <p className="font-mono font-semibold text-emerald-400 mt-1 tabular-nums">
+                  {activeMedicine
+                    ? `${activeMedicine.min_temperature.toFixed(1)}–${activeMedicine.max_temperature.toFixed(1)}°C`
+                    : '—'}
+                </p>
+              </div>
+              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
+                <p className="text-slate-400">Warning Band</p>
+                <p className="font-mono font-semibold text-amber-400 mt-1 tabular-nums">
+                  ≤{evaluation.lowWarningThreshold.toFixed(1)} / ≥{evaluation.highWarningThreshold.toFixed(1)}
+                </p>
+              </div>
+              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
+                <p className="text-slate-400">Last Seen</p>
+                <p className="font-mono font-semibold text-slate-200 mt-1 tabular-nums">
+                  {activeDevice?.last_seen
+                    ? new Date(activeDevice.last_seen).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })
+                    : 'Never'}
+                </p>
+              </div>
+            </div>
+
+            {/* ESP32 Hardware Indicators: Sensor, Buzzer, Red LED, Green LED */}
+            <div className="pt-3 border-t border-[#1E3356] grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5 flex flex-col items-center gap-1">
+                <Cpu className={`h-4 w-4 ${activeDevice?.sensor_connected ? 'text-cyan-400' : 'text-slate-500'}`} />
+                <span className="text-slate-400">Probe</span>
+                <span className="font-mono font-semibold text-slate-100">
+                  {activeDevice?.sensor_connected ? 'OK' : 'FAULT'}
+                </span>
+              </div>
+
+              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5 flex flex-col items-center gap-1">
+                {activeDevice?.buzzer_active ? (
+                  <Volume2 className="h-4 w-4 text-red-400" />
+                ) : (
+                  <Bell className="h-4 w-4 text-slate-500" />
+                )}
+                <span className="text-slate-400">Buzzer</span>
+                <span className={`font-mono font-semibold ${activeDevice?.buzzer_active ? 'text-red-400' : 'text-slate-300'}`}>
+                  {activeDevice?.buzzer_active ? 'ACTIVE' : 'OFF'}
+                </span>
+              </div>
+
+              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5 flex flex-col items-center gap-1">
+                <span
+                  className={`h-3.5 w-3.5 rounded-full border ${
+                    activeDevice?.red_led_active
+                      ? 'bg-red-500 border-red-300 shadow-[0_0_12px_rgba(239,68,68,0.9)]'
+                      : 'bg-red-950/50 border-red-900'
+                  }`}
+                />
+                <span className="text-slate-400">Red LED</span>
+                <span className={`font-mono font-semibold ${activeDevice?.red_led_active ? 'text-red-400' : 'text-slate-400'}`}>
+                  {activeDevice?.red_led_active ? 'ON' : 'OFF'}
+                </span>
+              </div>
+
+              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5 flex flex-col items-center gap-1">
+                <span
+                  className={`h-3.5 w-3.5 rounded-full border ${
+                    activeDevice?.green_led_active
+                      ? 'bg-emerald-400 border-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.85)]'
+                      : 'bg-emerald-950/50 border-emerald-900'
+                  }`}
+                />
+                <span className="text-slate-400">Green LED</span>
+                <span
+                  className={`font-mono font-semibold ${activeDevice?.green_led_active ? 'text-emerald-400' : 'text-slate-400'}`}
+                >
+                  {activeDevice?.green_led_active ? 'ON' : 'OFF'}
+                </span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Right: Live High-Density Stream Chart */}
+        <Card className="lg:col-span-7 flex flex-col">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle>Live Thermal Stream</CardTitle>
+              <span className="text-xs font-mono text-slate-400 flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-cyan-400" />
+                {activeReadings.length} samples logged
+              </span>
+            </div>
+          </CardHeader>
+          <CardContent className="flex-1 flex flex-col justify-center">
+            <TemperatureChart readings={activeReadings} medicine={activeMedicine} height={380} />
+          </CardContent>
+        </Card>
+      </div>
+
+      {isDemo && <DemoControlPanel compact={isFullscreenOverlay} />}
+    </div>
+  );
+};

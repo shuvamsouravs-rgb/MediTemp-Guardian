@@ -1,0 +1,315 @@
+export type SafetyStatus = 'SAFE' | 'WARNING' | 'CRITICAL' | 'SENSOR_ERROR';
+
+export type ConnectionStatus = 'ONLINE' | 'OFFLINE' | 'SENSOR_DISCONNECTED' | 'DATA_STALE';
+
+export type ShipmentStatus = 'Scheduled' | 'In Transit' | 'Delivered' | 'Alert' | 'Completed';
+
+export type AlertSeverity = 'WARNING' | 'CRITICAL' | 'ERROR';
+
+export type AlertType =
+  | 'HIGH_TEMP_WARNING'
+  | 'LOW_TEMP_WARNING'
+  | 'HIGH_TEMP_EXCURSION'
+  | 'LOW_TEMP_EXCURSION'
+  | 'SENSOR_FAILURE'
+  | 'DEVICE_OFFLINE';
+
+export interface MedicineProfile {
+  id: string;
+  medicine_name: string;
+  category: string;
+  min_temperature: number;
+  max_temperature: number;
+  warning_margin: number;
+  storage_notes: string;
+  reference_info: string;
+  is_demo_profile?: boolean;
+  created_at: string;
+}
+
+export interface DeviceRecord {
+  id: string;
+  device_name: string;
+  firmware_version: string;
+  connection_status: ConnectionStatus;
+  ip_address: string | null;
+  wifi_status: string;
+  wifi_rssi: number | null;
+  sensor_connected: boolean;
+  buzzer_active: boolean;
+  red_led_active: boolean;
+  green_led_active: boolean;
+  current_temperature: number | null;
+  last_seen: string | null;
+  last_command: string | null;
+  last_command_at: string | null;
+  created_at: string;
+}
+
+export interface ShipmentRecord {
+  id: string;
+  shipment_code: string;
+  medicine_id: string;
+  device_id: string;
+  driver_name: string;
+  vehicle_id: string;
+  origin: string;
+  destination: string;
+  status: ShipmentStatus;
+  start_time: string | null;
+  estimated_delivery: string | null;
+  end_time: string | null;
+  created_at: string;
+}
+
+export interface TemperatureReading {
+  id: string;
+  device_id: string;
+  shipment_id: string;
+  temperature: number | null;
+  status: SafetyStatus;
+  sensor_connected: boolean;
+  is_simulated: boolean;
+  recorded_at: string;
+}
+
+export interface AlertRecord {
+  id: string;
+  device_id: string;
+  shipment_id: string;
+  medicine_id: string;
+  alert_type: AlertType;
+  severity: AlertSeverity;
+  temperature: number | null;
+  message: string;
+  driver_guidance: string;
+  acknowledged: boolean;
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
+  created_at: string;
+}
+
+export interface ExcursionRecord {
+  id: string;
+  shipment_id: string;
+  device_id: string;
+  medicine_id: string;
+  direction: 'ABOVE_MAX' | 'BELOW_MIN';
+  start_time: string;
+  end_time: string | null;
+  duration_seconds: number;
+  max_temperature: number;
+  min_temperature: number;
+}
+
+export interface SystemSettings {
+  operation_mode: 'DEMO' | 'LIVE_IOT';
+  stale_timeout_seconds: number;
+  auto_alarm_on_critical: boolean;
+  sound_alerts_enabled: boolean;
+  esp32_endpoint_path: string;
+  local_network_url: string;
+  demo_scenario: string;
+  demo_auto_drift: boolean;
+}
+
+export interface SafetyEvaluation {
+  status: SafetyStatus;
+  headline: string;
+  driverAction: string;
+  detail: string;
+  isStale: boolean;
+  lowWarningThreshold: number;
+  highWarningThreshold: number;
+}
+
+export function isTimestampStale(
+  lastTimestampIso: string | null | undefined,
+  staleTimeoutSeconds: number,
+  nowMs: number = Date.now()
+): boolean {
+  if (!lastTimestampIso) return true;
+  const parsed = Date.parse(lastTimestampIso);
+  if (!Number.isFinite(parsed)) return true;
+  return nowMs - parsed > staleTimeoutSeconds * 1000;
+}
+
+export function evaluateTemperatureSafety(params: {
+  temperature: number | null | undefined;
+  sensorConnected: boolean;
+  lastTimestamp: string | null | undefined;
+  staleTimeoutSeconds: number;
+  profile: Pick<MedicineProfile, 'medicine_name' | 'min_temperature' | 'max_temperature' | 'warning_margin'> | null | undefined;
+  deviceConnectionStatus?: ConnectionStatus;
+  nowMs?: number;
+}): SafetyEvaluation {
+  const {
+    temperature,
+    sensorConnected,
+    lastTimestamp,
+    staleTimeoutSeconds,
+    profile,
+    deviceConnectionStatus,
+    nowMs = Date.now(),
+  } = params;
+
+  const minT = profile?.min_temperature ?? 2.0;
+  const maxT = profile?.max_temperature ?? 8.0;
+  const margin = Math.max(0, profile?.warning_margin ?? 0.5);
+  const lowWarn = Number((minT + margin).toFixed(2));
+  const highWarn = Number((maxT - margin).toFixed(2));
+  const isStale = isTimestampStale(lastTimestamp, staleTimeoutSeconds, nowMs);
+
+  if (
+    deviceConnectionStatus === 'OFFLINE' ||
+    deviceConnectionStatus === 'SENSOR_DISCONNECTED' ||
+    !sensorConnected ||
+    temperature === null ||
+    temperature === undefined ||
+    !Number.isFinite(temperature) ||
+    temperature < -80 ||
+    temperature > 125 ||
+    isStale
+  ) {
+    const reason =
+      deviceConnectionStatus === 'OFFLINE'
+        ? 'ESP32 telemetry unit is offline.'
+        : !sensorConnected || temperature === null || temperature === undefined || !Number.isFinite(temperature)
+        ? 'Temperature probe disconnected or invalid sensor reading.'
+        : isStale
+        ? `No sensor update received within ${staleTimeoutSeconds}s timeout.`
+        : 'Sensor reading out of physical probe range.';
+
+    return {
+      status: 'SENSOR_ERROR',
+      headline: 'Sensor signal unavailable',
+      driverAction: 'Inspect the ESP32 probe cable, power LED, and Wi-Fi link before continuing.',
+      detail: reason,
+      isStale,
+      lowWarningThreshold: lowWarn,
+      highWarningThreshold: highWarn,
+    };
+  }
+
+  if (temperature > maxT) {
+    return {
+      status: 'CRITICAL',
+      headline: 'Temperature excursion detected',
+      driverAction: `Compartment above ${maxT.toFixed(1)}°C limit. Verify chiller power, close cargo doors, and inspect insulation immediately.`,
+      detail: `Measured ${temperature.toFixed(1)}°C exceeds configured maximum of ${maxT.toFixed(1)}°C.`,
+      isStale: false,
+      lowWarningThreshold: lowWarn,
+      highWarningThreshold: highWarn,
+    };
+  }
+
+  if (temperature < minT) {
+    return {
+      status: 'CRITICAL',
+      headline: 'Temperature excursion detected',
+      driverAction: `Compartment below ${minT.toFixed(1)}°C limit (freezing risk). Reduce chiller intensity and check thermal barrier immediately.`,
+      detail: `Measured ${temperature.toFixed(1)}°C is below configured minimum of ${minT.toFixed(1)}°C.`,
+      isStale: false,
+      lowWarningThreshold: lowWarn,
+      highWarningThreshold: highWarn,
+    };
+  }
+
+  if (temperature >= highWarn) {
+    return {
+      status: 'WARNING',
+      headline: 'Approaching configured limits',
+      driverAction: `Temperature rising toward ${maxT.toFixed(1)}°C upper threshold. Check cooling unit airflow and avoid opening cargo doors.`,
+      detail: `Measured ${temperature.toFixed(1)}°C is within ${margin.toFixed(1)}°C warning margin of ${maxT.toFixed(1)}°C max.`,
+      isStale: false,
+      lowWarningThreshold: lowWarn,
+      highWarningThreshold: highWarn,
+    };
+  }
+
+  if (temperature <= lowWarn) {
+    return {
+      status: 'WARNING',
+      headline: 'Approaching configured limits',
+      driverAction: `Temperature dropping toward ${minT.toFixed(1)}°C lower threshold. Monitor refrigeration cycle to prevent sub-limit cooling.`,
+      detail: `Measured ${temperature.toFixed(1)}°C is within ${margin.toFixed(1)}°C warning margin of ${minT.toFixed(1)}°C min.`,
+      isStale: false,
+      lowWarningThreshold: lowWarn,
+      highWarningThreshold: highWarn,
+    };
+  }
+
+  return {
+    status: 'SAFE',
+    headline: 'Within configured storage limits',
+    driverAction: 'Continue transport normally. Temperature conditions remain inside configured profile limits.',
+    detail: `Measured ${temperature.toFixed(1)}°C inside ${minT.toFixed(1)}°C – ${maxT.toFixed(1)}°C configured range.`,
+    isStale: false,
+    lowWarningThreshold: lowWarn,
+    highWarningThreshold: highWarn,
+  };
+}
+
+export interface ExcursionSummary {
+  totalExcursionSeconds: number;
+  excursionCount: number;
+  highestTemperature: number | null;
+  lowestTemperature: number | null;
+  timeAboveMaxSeconds: number;
+  timeBelowMinSeconds: number;
+  activeExcursion: ExcursionRecord | null;
+}
+
+export function computeExcursionSummary(
+  excursions: ExcursionRecord[],
+  readings: TemperatureReading[],
+  nowMs: number = Date.now()
+): ExcursionSummary {
+  let totalExcursionSeconds = 0;
+  let timeAboveMaxSeconds = 0;
+  let timeBelowMinSeconds = 0;
+  let activeExcursion: ExcursionRecord | null = null;
+
+  for (const exc of excursions) {
+    const startMs = Date.parse(exc.start_time);
+    const endMs = exc.end_time ? Date.parse(exc.end_time) : nowMs;
+    const duration = exc.end_time
+      ? exc.duration_seconds
+      : Math.max(0, Math.floor((endMs - startMs) / 1000));
+
+    if (!exc.end_time) {
+      activeExcursion = { ...exc, duration_seconds: duration };
+    }
+    totalExcursionSeconds += duration;
+    if (exc.direction === 'ABOVE_MAX') {
+      timeAboveMaxSeconds += duration;
+    } else {
+      timeBelowMinSeconds += duration;
+    }
+  }
+
+  const validTemps = readings
+    .map((r) => r.temperature)
+    .filter((t): t is number => t !== null && Number.isFinite(t));
+
+  return {
+    totalExcursionSeconds,
+    excursionCount: excursions.length,
+    highestTemperature: validTemps.length > 0 ? Math.max(...validTemps) : null,
+    lowestTemperature: validTemps.length > 0 ? Math.min(...validTemps) : null,
+    timeAboveMaxSeconds,
+    timeBelowMinSeconds,
+    activeExcursion,
+  };
+}
+
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}

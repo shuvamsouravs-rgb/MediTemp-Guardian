@@ -1,0 +1,311 @@
+import React, { useMemo, useState } from 'react';
+import { Download, FileText, Printer } from 'lucide-react';
+import { useMediTemp } from '@/src/context/MediTempContext';
+import { computeExcursionSummary, formatDuration } from '@/shared/safety';
+import { TemperatureChart } from '@/src/components/TemperatureChart';
+import { Button } from '@/src/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/src/components/ui/select';
+import { Input } from '@/src/components/ui/input';
+
+function sanitizeCsvCell(val: unknown): string {
+  const str = String(val ?? '');
+  // Neutralize formula injection (=, +, -, @, tab, CR)
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export const ReportsPage: React.FC = () => {
+  const { state, activeShipment, nowMs } = useMediTemp();
+  const [selectedShipmentId, setSelectedShipmentId] = useState<string>(activeShipment?.id || state?.shipments[0]?.id || '');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+
+  const shipment = useMemo(() => {
+    if (!state) return null;
+    return state.shipments.find((s) => s.id === selectedShipmentId) || activeShipment || state.shipments[0] || null;
+  }, [state, selectedShipmentId, activeShipment]);
+
+  const medicine = useMemo(() => {
+    if (!state || !shipment) return null;
+    return state.medicines.find((m) => m.id === shipment.medicine_id) || null;
+  }, [state, shipment]);
+
+  const device = useMemo(() => {
+    if (!state || !shipment) return null;
+    return state.devices.find((d) => d.id === shipment.device_id) || null;
+  }, [state, shipment]);
+
+  const filteredReadings = useMemo(() => {
+    if (!state || !shipment) return [];
+    const startMs = startDate ? Date.parse(`${startDate}T00:00:00`) : null;
+    const endMs = endDate ? Date.parse(`${endDate}T23:59:59.999`) : null;
+
+    return state.readings.filter((r) => {
+      if (r.shipment_id !== shipment.id) return false;
+      const t = Date.parse(r.recorded_at);
+      if (startMs && t < startMs) return false;
+      if (endMs && t > endMs) return false;
+      return true;
+    });
+  }, [state, shipment, startDate, endDate]);
+
+  const shipmentExcursions = useMemo(() => {
+    if (!state || !shipment) return [];
+    return state.excursions.filter((e) => e.shipment_id === shipment.id);
+  }, [state, shipment]);
+
+  const summary = useMemo(
+    () => computeExcursionSummary(shipmentExcursions, filteredReadings, nowMs),
+    [shipmentExcursions, filteredReadings, nowMs]
+  );
+
+  const avgTemp = useMemo(() => {
+    const valid = filteredReadings
+      .map((r) => r.temperature)
+      .filter((t): t is number => t !== null && Number.isFinite(t));
+    if (valid.length === 0) return null;
+    return valid.reduce((a, b) => a + b, 0) / valid.length;
+  }, [filteredReadings]);
+
+  const shipmentDurationSeconds = useMemo(() => {
+    if (!shipment?.start_time) return 0;
+    const start = Date.parse(shipment.start_time);
+    const end = shipment.end_time ? Date.parse(shipment.end_time) : nowMs;
+    return Math.max(0, Math.floor((end - start) / 1000));
+  }, [shipment, nowMs]);
+
+  const exportCsv = () => {
+    if (!shipment) return;
+    const headers = [
+      'Shipment Code',
+      'Medicine',
+      'Device ID',
+      'Timestamp (ISO-8601)',
+      'Temperature (C)',
+      'Safety Status',
+      'Sensor Connected',
+      'Data Source',
+    ];
+    const rows = filteredReadings.map((r) => [
+      shipment.shipment_code,
+      medicine?.medicine_name ?? '',
+      r.device_id,
+      r.recorded_at,
+      r.temperature !== null ? r.temperature.toFixed(2) : '',
+      r.status,
+      r.sensor_connected ? 'YES' : 'NO',
+      r.is_simulated ? 'SIMULATED' : 'LIVE_ESP32',
+    ]);
+
+    const csv = [headers.map(sanitizeCsvCell).join(','), ...rows.map((row) => row.map(sanitizeCsvCell).join(','))].join(
+      '\n'
+    );
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `meditemp-report-${shipment.shipment_code}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 no-print">
+        <div>
+          <h2 className="text-xl font-bold font-display text-white">Temperature Compliance Reports</h2>
+          <p className="text-sm text-slate-400">
+            Inspect historical cold-chain records, excursion durations, and export CSV or print-ready audit reports.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <Button variant="secondary" onClick={exportCsv} disabled={filteredReadings.length === 0}>
+            <Download className="h-4 w-4" />
+            Export CSV
+          </Button>
+          <Button onClick={() => window.print()}>
+            <Printer className="h-4 w-4" />
+            Print Report
+          </Button>
+        </div>
+      </div>
+
+      {/* Report Filter Controls */}
+      <Card className="p-4 no-print">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div>
+            <label className="text-slate-400 block mb-1">Select Shipment</label>
+            <Select value={shipment?.id ?? ''} onValueChange={setSelectedShipmentId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Choose shipment" />
+              </SelectTrigger>
+              <SelectContent>
+                {state?.shipments.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.shipment_code} — {s.origin} → {s.destination} ({s.status})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="text-slate-400 block mb-1">From Date (Optional)</label>
+            <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </div>
+
+          <div>
+            <label className="text-slate-400 block mb-1">To Date (Optional)</label>
+            <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </div>
+        </div>
+      </Card>
+
+      {/* Printable Report Header */}
+      <Card>
+        <CardHeader className="border-b border-[#1E3356] pb-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-mono text-cyan-400 flex items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5" />
+                MEDITEMP GUARDIAN · COLD CHAIN TELEMETRY REPORT
+              </p>
+              <CardTitle className="text-xl mt-1">
+                Shipment {shipment?.shipment_code ?? '—'} · {medicine?.medicine_name ?? '—'}
+              </CardTitle>
+              <CardDescription className="mt-1">
+                Generated {new Date(nowMs).toLocaleString()} · Device {device?.id ?? '—'} ({device?.connection_status ?? '—'})
+              </CardDescription>
+            </div>
+            <div className="text-right text-xs font-mono tabular-nums">
+              <p className="text-slate-400">Permitted Limits</p>
+              <p className="text-base font-bold text-cyan-300">
+                {medicine ? `${medicine.min_temperature.toFixed(1)}°C to ${medicine.max_temperature.toFixed(1)}°C` : '—'}
+              </p>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="pt-5 space-y-6">
+          {/* Shipment & Medicine Metadata */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+            <div>
+              <p className="text-slate-400">Driver / Vehicle</p>
+              <p className="font-medium text-slate-100 mt-0.5">
+                {shipment?.driver_name ?? '—'} · {shipment?.vehicle_id ?? '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-400">Route</p>
+              <p className="font-medium text-slate-100 mt-0.5">
+                {shipment ? `${shipment.origin} → ${shipment.destination}` : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-400">Shipment Duration</p>
+              <p className="font-mono font-medium text-slate-100 mt-0.5 tabular-nums">
+                {formatDuration(shipmentDurationSeconds)}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-400">Shipment Status</p>
+              <p className="font-medium text-slate-100 mt-0.5">{shipment?.status ?? '—'}</p>
+            </div>
+          </div>
+
+          {/* Recorded Statistics Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
+              <p className="text-slate-400">Min Temp</p>
+              <p className="font-mono text-lg font-bold text-white tabular-nums mt-0.5">
+                {summary.lowestTemperature !== null ? `${summary.lowestTemperature.toFixed(1)}°C` : '—'}
+              </p>
+            </div>
+            <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
+              <p className="text-slate-400">Max Temp</p>
+              <p className="font-mono text-lg font-bold text-white tabular-nums mt-0.5">
+                {summary.highestTemperature !== null ? `${summary.highestTemperature.toFixed(1)}°C` : '—'}
+              </p>
+            </div>
+            <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
+              <p className="text-slate-400">Average Temp</p>
+              <p className="font-mono text-lg font-bold text-cyan-300 tabular-nums mt-0.5">
+                {avgTemp !== null ? `${avgTemp.toFixed(1)}°C` : '—'}
+              </p>
+            </div>
+            <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
+              <p className="text-slate-400">Excursions</p>
+              <p className="font-mono text-lg font-bold text-amber-400 tabular-nums mt-0.5">
+                {summary.excursionCount}
+              </p>
+            </div>
+            <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
+              <p className="text-slate-400">Time Above Max</p>
+              <p className="font-mono text-lg font-bold text-red-400 tabular-nums mt-0.5">
+                {formatDuration(summary.timeAboveMaxSeconds)}
+              </p>
+            </div>
+            <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
+              <p className="text-slate-400">Time Below Min</p>
+              <p className="font-mono text-lg font-bold text-red-400 tabular-nums mt-0.5">
+                {formatDuration(summary.timeBelowMinSeconds)}
+              </p>
+            </div>
+          </div>
+
+          {/* Temperature Graph */}
+          <div className="pt-2">
+            <h4 className="text-xs font-semibold text-slate-300 mb-3">Recorded Temperature Curve</h4>
+            <TemperatureChart readings={filteredReadings} medicine={medicine} height={260} showTimeFilter={false} />
+          </div>
+
+          {/* Excursion History Table */}
+          <div>
+            <h4 className="text-xs font-semibold text-slate-300 mb-2">Excursion Events Summary</h4>
+            {shipmentExcursions.length === 0 ? (
+              <p className="text-xs text-emerald-400 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
+                Zero excursion events recorded for this shipment.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[#1E3356]">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#071021] text-slate-400 border-b border-[#1E3356]">
+                    <tr>
+                      <th className="px-3 py-2.5 font-medium">Direction</th>
+                      <th className="px-3 py-2.5 font-medium">Start Time</th>
+                      <th className="px-3 py-2.5 font-medium">End Time</th>
+                      <th className="px-3 py-2.5 font-medium text-right">Duration</th>
+                      <th className="px-3 py-2.5 font-medium text-right">Min / Max (°C)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1E3356] font-mono tabular-nums">
+                    {shipmentExcursions.map((exc) => (
+                      <tr key={exc.id} className="hover:bg-[#10203C]/40">
+                        <td className="px-3 py-2.5 font-sans text-red-300 font-medium">
+                          {exc.direction === 'ABOVE_MAX' ? 'Above Maximum' : 'Below Minimum'}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-300">{new Date(exc.start_time).toLocaleString()}</td>
+                        <td className="px-3 py-2.5 text-slate-300">
+                          {exc.end_time ? new Date(exc.end_time).toLocaleString() : 'Active'}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-slate-100">{formatDuration(exc.duration_seconds)}</td>
+                        <td className="px-3 py-2.5 text-right text-slate-200">
+                          {exc.min_temperature.toFixed(1)}° / {exc.max_temperature.toFixed(1)}°
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
