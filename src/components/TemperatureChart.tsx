@@ -42,13 +42,27 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
       range === '1H' ? 3_600_000 : range === '6H' ? 21_600_000 : 86_400_000;
 
     return readings
-      .filter((r) => now - Date.parse(r.recorded_at) <= cutoffMs)
+      .filter((r) => {
+        const ts = Date.parse(r.recorded_at);
+        return Number.isFinite(ts) && now - ts <= cutoffMs;
+      })
       .map((r) => {
         const d = new Date(r.recorded_at);
         return {
           id: r.id,
-          timeLabel: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-          shortTime: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          timeLabel: d.toLocaleTimeString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+          }),
+          shortTime: d.toLocaleTimeString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          }),
           temperature: r.temperature,
           status: r.status,
           isSimulated: r.is_simulated,

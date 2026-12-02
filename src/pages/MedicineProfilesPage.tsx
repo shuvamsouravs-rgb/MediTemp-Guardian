@@ -14,8 +14,9 @@ import {
 import { Input, Textarea } from '@/src/components/ui/input';
 
 export const MedicineProfilesPage: React.FC = () => {
-  const { state, activeShipment, activeMedicine, createMedicine, updateMedicine, deleteMedicine, updateShipment } =
+  const { state, currentUser, activeShipment, activeMedicine, createMedicine, updateMedicine, deleteMedicine, updateShipment } =
     useMediTemp();
+  const isAdmin = currentUser?.role === 'admin';
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<MedicineProfile | null>(null);
@@ -96,10 +97,16 @@ export const MedicineProfilesPage: React.FC = () => {
           </p>
         </div>
 
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          Add Custom Medicine
-        </Button>
+        {isAdmin ? (
+          <Button onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            Add Custom Medicine
+          </Button>
+        ) : (
+          <span className="text-xs text-slate-400">
+            Organization Admin manages profiles · Authority can assign to active shipments
+          </span>
+        )}
       </div>
 
       {/* Mandatory Product-Label Disclaimer */}
@@ -134,14 +141,16 @@ export const MedicineProfilesPage: React.FC = () => {
                     </CardTitle>
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <Button size="icon" variant="ghost" onClick={() => openEdit(med)} title="Edit profile">
-                      <Edit3 className="h-4 w-4" />
-                    </Button>
-                    <Button size="icon" variant="ghost" onClick={() => deleteMedicine(med.id)} title="Delete profile">
-                      <Trash2 className="h-4 w-4 text-red-400" />
-                    </Button>
-                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button size="icon" variant="ghost" onClick={() => openEdit(med)} title="Edit profile">
+                        <Edit3 className="h-4 w-4" />
+                      </Button>
+                      <Button size="icon" variant="ghost" onClick={() => deleteMedicine(med.id)} title="Delete profile">
+                        <Trash2 className="h-4 w-4 text-red-400" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </CardHeader>
 
@@ -189,6 +198,7 @@ export const MedicineProfilesPage: React.FC = () => {
                   ) : (
                     <Button
                       size="sm"
+                      disabled={!activeShipment}
                       onClick={() => activeShipment && updateShipment(activeShipment.id, { medicine_id: med.id })}
                     >
                       Select for Active Shipment

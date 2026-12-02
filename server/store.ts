@@ -3,34 +3,50 @@ import fs from 'fs';
 import path from 'path';
 import {
   AlertRecord,
-  ConnectionStatus,
   DeviceRecord,
+  DriverIssueReport,
   ExcursionRecord,
+  GpsPosition,
+  GpsTrailPoint,
   MedicineProfile,
+  OrganizationRecord,
   SafetyStatus,
   ShipmentRecord,
+  ShipmentTimelineEvent,
   SystemSettings,
   TemperatureReading,
+  UserRole,
   evaluateTemperatureSafety,
+  isAuthorityRole,
   isTimestampStale,
 } from '../shared/safety.js';
+import { NORTHEAST_HUBS, findHubByName, haversineKm } from '../shared/northeast.js';
+import { AuthSession, hashPassword, verifyPassword } from './auth.js';
 
 export interface UserProfile {
   id: string;
   name: string;
   email: string;
-  role: 'driver' | 'dispatcher' | 'admin' | 'qa_auditor';
+  role: UserRole;
+  organization_id: string;
+  phone: string;
+  assigned_state?: string;
+  password_hash?: string | null;
   created_at: string;
 }
 
 export interface PersistedDatabase {
+  organizations: OrganizationRecord[];
   users: UserProfile[];
   medicines: MedicineProfile[];
   devices: (DeviceRecord & { device_token_hash: string | null })[];
   shipments: ShipmentRecord[];
   readings: TemperatureReading[];
+  gps_trails: GpsTrailPoint[];
   alerts: AlertRecord[];
   excursions: ExcursionRecord[];
+  driver_issues: DriverIssueReport[];
+  timeline: ShipmentTimelineEvent[];
   settings: SystemSettings;
   active_shipment_id: string;
   pending_commands: Record<string, string[]>;
@@ -56,6 +72,7 @@ function createInitialSeed(): PersistedDatabase {
   const now = Date.now();
   const iso = (offsetMs: number) => new Date(now + offsetMs).toISOString();
 
+  const orgId = 'org-ne-pharma-01';
   const insulinId = 'med-insulin-demo';
   const vaccineId = 'med-vaccine-demo';
   const biologicId = 'med-biologic-demo';
@@ -63,20 +80,33 @@ function createInitialSeed(): PersistedDatabase {
 
   const device1Id = 'MTG-ESP32-001';
   const device2Id = 'MTG-ESP32-002';
+  const device3Id = 'MTG-ESP32-003';
+  const device4Id = 'MTG-ESP32-004';
+
+  const driver1Id = 'usr-driver-01';
+  const driver2Id = 'usr-driver-02';
+  const driver3Id = 'usr-driver-03';
+  const authorityId = 'usr-authority-01';
+  const adminId = 'usr-admin-01';
 
   const activeShipmentId = 'shp-408';
+  const shipment2Id = 'shp-410';
+  const shipment3Id = 'shp-411';
   const scheduledShipmentId = 'shp-409';
   const completedShipmentId = 'shp-401';
 
   const envToken = process.env.ESP32_DEFAULT_DEVICE_TOKEN?.trim();
   const initialTokenHash = envToken ? hashToken(envToken) : null;
 
-  // Generate 40 realistic historical readings over the past 2 hours for active shipment
+  const envAdminPass = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
+  const adminHash = envAdminPass ? hashPassword(envAdminPass) : null;
+
+  // 40 historical readings for active shipment SHP-2026-408 (Guwahati -> Shillong)
   const activeReadings: TemperatureReading[] = [];
   for (let i = 39; i >= 0; i--) {
-    const offset = -i * 180_000; // every 3 mins for 2 hours
+    const offset = -i * 180_000;
     const wave = Math.sin(i * 0.45) * 0.35 + Math.cos(i * 0.2) * 0.15;
-    const temp = Number((5.0 + wave).toFixed(1));
+    const temp = Number((4.8 + wave).toFixed(1));
     activeReadings.push({
       id: `rd-init-${i}`,
       device_id: device1Id,
@@ -89,7 +119,20 @@ function createInitialSeed(): PersistedDatabase {
     });
   }
 
-  // Historical readings for completed shipment SHP-2026-401 (includes a brief excursion)
+  // Readings for SHP-2026-410 (Dimapur -> Kohima, warning range approaching upper threshold)
+  const shp410Readings: TemperatureReading[] = [
+    { id: 'rd-410-1', device_id: device3Id, shipment_id: shipment2Id, temperature: 5.2, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-1_800_000) },
+    { id: 'rd-410-2', device_id: device3Id, shipment_id: shipment2Id, temperature: 6.4, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-900_000) },
+    { id: 'rd-410-3', device_id: device3Id, shipment_id: shipment2Id, temperature: 7.5, status: 'WARNING', sensor_connected: true, is_simulated: true, recorded_at: iso(-120_000) },
+  ];
+
+  // Readings for SHP-2026-411 (Silchar -> Aizawl)
+  const shp411Readings: TemperatureReading[] = [
+    { id: 'rd-411-1', device_id: device4Id, shipment_id: shipment3Id, temperature: 3.9, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-2_400_000) },
+    { id: 'rd-411-2', device_id: device4Id, shipment_id: shipment3Id, temperature: 4.1, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-600_000) },
+  ];
+
+  // Historical readings for completed shipment SHP-2026-401 (Tezpur -> Itanagar)
   const completedReadings: TemperatureReading[] = [
     { id: 'rd-401-1', device_id: device2Id, shipment_id: completedShipmentId, temperature: 3.8, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-86_400_000) },
     { id: 'rd-401-2', device_id: device2Id, shipment_id: completedShipmentId, temperature: 4.5, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-84_600_000) },
@@ -100,44 +143,110 @@ function createInitialSeed(): PersistedDatabase {
     { id: 'rd-401-7', device_id: device2Id, shipment_id: completedShipmentId, temperature: 4.2, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-78_000_000) },
   ];
 
+  // GPS Trails for active Northeast India routes
+  const gpsTrails: GpsTrailPoint[] = [
+    // SHP-408: Guwahati -> Nongpoh (NH-6 Mountain Climb toward Shillong)
+    { id: 'gps-408-1', shipment_id: activeShipmentId, device_id: device1Id, latitude: 26.1445, longitude: 91.7362, accuracy_m: 6, speed_kmh: 42, heading: 155, gps_fix: true, is_simulated: true, recorded_at: iso(-5_400_000) },
+    { id: 'gps-408-2', shipment_id: activeShipmentId, device_id: device1Id, latitude: 26.0124, longitude: 91.8121, accuracy_m: 8, speed_kmh: 38, heading: 162, gps_fix: true, is_simulated: true, recorded_at: iso(-3_600_000) },
+    { id: 'gps-408-3', shipment_id: activeShipmentId, device_id: device1Id, latitude: 25.9025, longitude: 91.8781, accuracy_m: 9, speed_kmh: 32, heading: 170, gps_fix: true, is_simulated: true, recorded_at: iso(-1_800_000) },
+    { id: 'gps-408-4', shipment_id: activeShipmentId, device_id: device1Id, latitude: 25.792, longitude: 91.894, accuracy_m: 7, speed_kmh: 34, heading: 175, gps_fix: true, is_simulated: true, recorded_at: iso(-60_000) },
+    // SHP-410: Dimapur -> Kohima (NH-29 Hill Corridor)
+    { id: 'gps-410-1', shipment_id: shipment2Id, device_id: device3Id, latitude: 25.9091, longitude: 93.7266, accuracy_m: 8, speed_kmh: 36, heading: 130, gps_fix: true, is_simulated: true, recorded_at: iso(-3_600_000) },
+    { id: 'gps-410-2', shipment_id: shipment2Id, device_id: device3Id, latitude: 25.784, longitude: 93.918, accuracy_m: 11, speed_kmh: 26, heading: 124, gps_fix: true, is_simulated: true, recorded_at: iso(-120_000) },
+    // SHP-411: Silchar -> Aizawl (NH-306 Mizoram Ridge)
+    { id: 'gps-411-1', shipment_id: shipment3Id, device_id: device4Id, latitude: 24.8333, longitude: 92.7789, accuracy_m: 7, speed_kmh: 40, heading: 185, gps_fix: true, is_simulated: true, recorded_at: iso(-4_200_000) },
+    { id: 'gps-411-2', shipment_id: shipment3Id, device_id: device4Id, latitude: 24.415, longitude: 92.742, accuracy_m: 10, speed_kmh: 29, heading: 182, gps_fix: true, is_simulated: true, recorded_at: iso(-600_000) },
+  ];
+
   return {
+    organizations: [
+      {
+        id: orgId,
+        name: 'Northeast Pharma Cold-Chain Logistics',
+        code: 'NEPCL-NE8',
+        primary_state: 'Assam',
+        emergency_hotline: '+91 361 223 4500',
+        contact_email: 'control@nepharma.in',
+      },
+    ],
     users: [
       {
-        id: 'usr-driver-01',
-        name: 'Marcus Vance',
-        email: 'm.vance@meditemp.local',
+        id: driver1Id,
+        name: 'Bikash Das',
+        email: 'b.das@nepharma.in',
         role: 'driver',
+        organization_id: orgId,
+        phone: '+91 98640 21455',
+        assigned_state: 'Assam',
+        password_hash: null,
         created_at: iso(-604_800_000),
       },
       {
-        id: 'usr-admin-01',
-        name: 'Dr. Elena Lin',
-        email: 'e.lin@meditemp.local',
+        id: driver2Id,
+        name: 'Theja Ngullie',
+        email: 't.ngullie@nepharma.in',
+        role: 'driver',
+        organization_id: orgId,
+        phone: '+91 94360 55812',
+        assigned_state: 'Nagaland',
+        password_hash: null,
+        created_at: iso(-604_800_000),
+      },
+      {
+        id: driver3Id,
+        name: 'Lalrinmawia Sailo',
+        email: 'l.sailo@nepharma.in',
+        role: 'driver',
+        organization_id: orgId,
+        phone: '+91 98620 77319',
+        assigned_state: 'Mizoram',
+        password_hash: null,
+        created_at: iso(-604_800_000),
+      },
+      {
+        id: authorityId,
+        name: 'Dr. Ananya Sharma',
+        email: 'authority@nepharma.in',
+        role: 'authority',
+        organization_id: orgId,
+        phone: '+91 98640 11200',
+        assigned_state: 'Assam',
+        password_hash: null,
+        created_at: iso(-1_209_600_000),
+      },
+      {
+        id: adminId,
+        name: 'Rajiv Baruah',
+        email: 'admin@nepharma.in',
         role: 'admin',
+        organization_id: orgId,
+        phone: '+91 98640 99001',
+        assigned_state: 'Assam',
+        password_hash: adminHash,
         created_at: iso(-1_209_600_000),
       },
     ],
     medicines: [
       {
         id: insulinId,
-        medicine_name: 'Insulin (Demo Profile)',
+        medicine_name: 'Insulin Glargine (Demo Profile)',
         category: 'Endocrinology / Biologic',
         min_temperature: 2.0,
         max_temperature: 8.0,
         warning_margin: 0.5,
-        storage_notes: 'Keep refrigerated between 2.0°C and 8.0°C during transit. Do not freeze; avoid direct ice-pack contact.',
+        storage_notes: 'Keep refrigerated between 2.0°C and 8.0°C during mountain transit. Do not freeze; avoid direct ice-pack contact.',
         reference_info: 'Demonstration profile only. Actual storage limits must be verified from the product label or manufacturer.',
         is_demo_profile: true,
         created_at: iso(-1_000_000_000),
       },
       {
         id: vaccineId,
-        medicine_name: 'Vaccine (Editable Demo Profile)',
+        medicine_name: 'Pentavalent Vaccine (Editable Demo)',
         category: 'Immunization / Cold Chain',
         min_temperature: 2.0,
         max_temperature: 8.0,
         warning_margin: 0.6,
-        storage_notes: 'Standard cold-chain vaccine demonstration profile. Adjust thresholds for ultra-cold or frozen formulations.',
+        storage_notes: 'Standard cold-chain vaccine demonstration profile for district immunization supply across NE states.',
         reference_info: 'Editable demonstration profile. Verify product-specific temperature ranges with manufacturer documentation.',
         is_demo_profile: true,
         created_at: iso(-950_000_000),
@@ -149,7 +258,7 @@ function createInitialSeed(): PersistedDatabase {
         min_temperature: 2.0,
         max_temperature: 6.0,
         warning_margin: 0.4,
-        storage_notes: 'Tight thermal tolerance profile. Minimize cargo door openings and confirm active PCM liner cooling.',
+        storage_notes: 'Tight thermal tolerance profile. Minimize cargo door openings on ghat roads and confirm active PCM liner cooling.',
         reference_info: 'Custom biologic demonstration profile. Confirm exact tolerance window against QA batch sheet.',
         is_demo_profile: true,
         created_at: iso(-900_000_000),
@@ -170,31 +279,49 @@ function createInitialSeed(): PersistedDatabase {
     devices: [
       {
         id: device1Id,
-        device_name: 'Cargo Bay Probe Alpha',
+        device_name: 'Cargo Bay Probe Alpha (NH-6)',
         device_token_hash: initialTokenHash,
-        firmware_version: 'v2.1.4-ESP32',
+        firmware_version: 'v2.4.0-ESP32-GPS',
         connection_status: 'ONLINE',
-        ip_address: '192.168.1.142',
-        wifi_status: 'Simulated Link (Demo Mode)',
-        wifi_rssi: -54,
+        ip_address: '10.42.8.142',
+        wifi_status: 'Simulated Cellular/Wi-Fi Link (Demo Mode)',
+        wifi_rssi: -62,
         sensor_connected: true,
         buzzer_active: false,
         red_led_active: false,
         green_led_active: true,
-        current_temperature: 5.0,
+        current_temperature: 4.8,
         last_seen: iso(0),
         last_command: null,
         last_command_at: null,
         created_at: iso(-1_200_000_000),
+        gps_module_connected: true,
+        last_gps: {
+          latitude: 25.792,
+          longitude: 91.894,
+          accuracy_m: 7,
+          speed_kmh: 34,
+          heading: 175,
+          gps_fix: true,
+          gps_status: 'LIVE',
+          is_simulated: true,
+          recorded_at: iso(-5_000),
+        },
+        alarm_repeat_interval_seconds: 20,
+        last_alarm_beep_at: null,
+        alarm_repeat_count: 0,
+        active_alarm_event_id: null,
+        offline_queue_count: 0,
+        last_heartbeat_at: iso(0),
       },
       {
         id: device2Id,
-        device_name: 'Auxiliary Reefer Sensor',
+        device_name: 'Auxiliary Reefer Unit Beta',
         device_token_hash: initialTokenHash,
-        firmware_version: 'v2.1.2-ESP32',
+        firmware_version: 'v2.4.0-ESP32-GPS',
         connection_status: 'OFFLINE',
         ip_address: null,
-        wifi_status: 'Disconnected',
+        wifi_status: 'Standby at Tezpur Depot',
         wifi_rssi: null,
         sensor_connected: false,
         buzzer_active: false,
@@ -205,6 +332,98 @@ function createInitialSeed(): PersistedDatabase {
         last_command: null,
         last_command_at: null,
         created_at: iso(-1_100_000_000),
+        gps_module_connected: false,
+        last_gps: {
+          latitude: 27.0844,
+          longitude: 93.6053,
+          accuracy_m: 12,
+          speed_kmh: 0,
+          heading: 0,
+          gps_fix: false,
+          gps_status: 'STALE',
+          is_simulated: false,
+          recorded_at: iso(-78_000_000),
+        },
+        alarm_repeat_interval_seconds: 20,
+        last_alarm_beep_at: null,
+        alarm_repeat_count: 0,
+        active_alarm_event_id: null,
+        offline_queue_count: 0,
+        last_heartbeat_at: iso(-78_000_000),
+      },
+      {
+        id: device3Id,
+        device_name: 'Kohima Hill Reefer Probe',
+        device_token_hash: initialTokenHash,
+        firmware_version: 'v2.4.0-ESP32-GPS',
+        connection_status: 'ONLINE',
+        ip_address: '10.42.19.88',
+        wifi_status: 'Simulated 4G Hotspot (Demo Mode)',
+        wifi_rssi: -79,
+        sensor_connected: true,
+        buzzer_active: false,
+        red_led_active: false,
+        green_led_active: true,
+        current_temperature: 7.5,
+        last_seen: iso(-5_000),
+        last_command: null,
+        last_command_at: null,
+        created_at: iso(-900_000_000),
+        gps_module_connected: true,
+        last_gps: {
+          latitude: 25.784,
+          longitude: 93.918,
+          accuracy_m: 11,
+          speed_kmh: 26,
+          heading: 124,
+          gps_fix: true,
+          gps_status: 'LIVE',
+          is_simulated: true,
+          recorded_at: iso(-120_000),
+        },
+        alarm_repeat_interval_seconds: 20,
+        last_alarm_beep_at: null,
+        alarm_repeat_count: 0,
+        active_alarm_event_id: null,
+        offline_queue_count: 0,
+        last_heartbeat_at: iso(-5_000),
+      },
+      {
+        id: device4Id,
+        device_name: 'Mizoram Ridge Cold Box',
+        device_token_hash: initialTokenHash,
+        firmware_version: 'v2.4.0-ESP32-GPS',
+        connection_status: 'ONLINE',
+        ip_address: '10.42.22.51',
+        wifi_status: 'Simulated 4G Link (Demo Mode)',
+        wifi_rssi: -71,
+        sensor_connected: true,
+        buzzer_active: false,
+        red_led_active: false,
+        green_led_active: true,
+        current_temperature: 4.1,
+        last_seen: iso(-6_000),
+        last_command: null,
+        last_command_at: null,
+        created_at: iso(-800_000_000),
+        gps_module_connected: true,
+        last_gps: {
+          latitude: 24.415,
+          longitude: 92.742,
+          accuracy_m: 10,
+          speed_kmh: 29,
+          heading: 182,
+          gps_fix: true,
+          gps_status: 'LIVE',
+          is_simulated: true,
+          recorded_at: iso(-600_000),
+        },
+        alarm_repeat_interval_seconds: 20,
+        last_alarm_beep_at: null,
+        alarm_repeat_count: 0,
+        active_alarm_event_id: null,
+        offline_queue_count: 0,
+        last_heartbeat_at: iso(-6_000),
       },
     ],
     shipments: [
@@ -213,10 +432,29 @@ function createInitialSeed(): PersistedDatabase {
         shipment_code: 'SHP-2026-408',
         medicine_id: insulinId,
         device_id: device1Id,
-        driver_name: 'Marcus Vance',
-        vehicle_id: 'REEFER-TX-14',
-        origin: 'Boston Central Cold Hub',
-        destination: 'Metro General Hospital',
+        organization_id: orgId,
+        driver_id: driver1Id,
+        driver_name: 'Bikash Das',
+        driver_phone: '+91 98640 21455',
+        vehicle_id: 'AS-01-RC-4412',
+        origin: 'Guwahati Central Cold Hub, Assam',
+        destination: 'Shillong NEIGRIHMS Cold Store, Meghalaya',
+        origin_state: 'Assam',
+        origin_district: 'Kamrup Metropolitan',
+        origin_city: 'Guwahati',
+        destination_state: 'Meghalaya',
+        destination_district: 'East Khasi Hills',
+        destination_city: 'Shillong',
+        origin_lat: 26.1445,
+        origin_lng: 91.7362,
+        destination_lat: 25.5788,
+        destination_lng: 91.8933,
+        route_corridor: 'NH-6 Guwahati → Jorabat → Nongpoh → Shillong',
+        terrain_type: 'Mountainous',
+        progress_percent: 62,
+        estimated_distance_km: 102,
+        gps_update_interval_seconds: 10,
+        units_count: 1400,
         status: 'In Transit',
         start_time: iso(-7_200_000),
         estimated_delivery: iso(5_400_000),
@@ -224,14 +462,101 @@ function createInitialSeed(): PersistedDatabase {
         created_at: iso(-10_800_000),
       },
       {
+        id: shipment2Id,
+        shipment_code: 'SHP-2026-410',
+        medicine_id: vaccineId,
+        device_id: device3Id,
+        organization_id: orgId,
+        driver_id: driver2Id,
+        driver_name: 'Theja Ngullie',
+        driver_phone: '+91 94360 55812',
+        vehicle_id: 'NL-07-CD-1190',
+        origin: 'Dimapur Railhead Pharma Depot, Nagaland',
+        destination: 'Kohima Naga Hospital Depot, Nagaland',
+        origin_state: 'Nagaland',
+        origin_district: 'Dimapur',
+        origin_city: 'Dimapur',
+        destination_state: 'Nagaland',
+        destination_district: 'Kohima',
+        destination_city: 'Kohima',
+        origin_lat: 25.9091,
+        origin_lng: 93.7266,
+        destination_lat: 25.6751,
+        destination_lng: 94.1086,
+        route_corridor: 'NH-29 Dimapur → Chümoukedima → Kohima',
+        terrain_type: 'Mountainous',
+        progress_percent: 54,
+        estimated_distance_km: 74,
+        gps_update_interval_seconds: 10,
+        units_count: 2200,
+        status: 'In Transit',
+        start_time: iso(-4_200_000),
+        estimated_delivery: iso(4_800_000),
+        end_time: null,
+        created_at: iso(-7_200_000),
+      },
+      {
+        id: shipment3Id,
+        shipment_code: 'SHP-2026-411',
+        medicine_id: biologicId,
+        device_id: device4Id,
+        organization_id: orgId,
+        driver_id: driver3Id,
+        driver_name: 'Lalrinmawia Sailo',
+        driver_phone: '+91 98620 77319',
+        vehicle_id: 'MZ-01-TR-2084',
+        origin: 'Silchar Medical College Cold Hub, Assam',
+        destination: 'Aizawl Civil Hospital Store, Mizoram',
+        origin_state: 'Assam',
+        origin_district: 'Cachar',
+        origin_city: 'Silchar',
+        destination_state: 'Mizoram',
+        destination_district: 'Aizawl',
+        destination_city: 'Aizawl',
+        origin_lat: 24.8333,
+        origin_lng: 92.7789,
+        destination_lat: 23.7271,
+        destination_lng: 92.7176,
+        route_corridor: 'NH-306 Silchar → Vairengte → Kolasib → Aizawl',
+        terrain_type: 'Remote Hill Route',
+        progress_percent: 38,
+        estimated_distance_km: 172,
+        gps_update_interval_seconds: 15,
+        units_count: 850,
+        status: 'In Transit',
+        start_time: iso(-5_400_000),
+        estimated_delivery: iso(10_800_000),
+        end_time: null,
+        created_at: iso(-8_600_000),
+      },
+      {
         id: scheduledShipmentId,
         shipment_code: 'SHP-2026-409',
         medicine_id: vaccineId,
         device_id: device1Id,
-        driver_name: 'Elena Rostova',
-        vehicle_id: 'COLD-VAN-07',
-        origin: 'Regional Pharma Depot',
-        destination: 'Northside Community Clinic',
+        organization_id: orgId,
+        driver_id: driver1Id,
+        driver_name: 'Bikash Das',
+        driver_phone: '+91 98640 21455',
+        vehicle_id: 'AS-01-RC-4412',
+        origin: 'Guwahati Central Cold Hub, Assam',
+        destination: 'Agartala GBP Hospital Cold Chain, Tripura',
+        origin_state: 'Assam',
+        origin_district: 'Kamrup Metropolitan',
+        origin_city: 'Guwahati',
+        destination_state: 'Tripura',
+        destination_district: 'West Tripura',
+        destination_city: 'Agartala',
+        origin_lat: 26.1445,
+        origin_lng: 91.7362,
+        destination_lat: 23.8315,
+        destination_lng: 91.2868,
+        route_corridor: 'NH-6 / NH-8 Guwahati → Badarpur → Agartala',
+        terrain_type: 'Valley / Highway',
+        progress_percent: 0,
+        estimated_distance_km: 528,
+        gps_update_interval_seconds: 15,
+        units_count: 3000,
         status: 'Scheduled',
         start_time: null,
         estimated_delivery: iso(21_600_000),
@@ -243,19 +568,94 @@ function createInitialSeed(): PersistedDatabase {
         shipment_code: 'SHP-2026-401',
         medicine_id: biologicId,
         device_id: device2Id,
-        driver_name: 'David Chen',
-        vehicle_id: 'REEFER-TX-09',
-        origin: 'BioLogistics Terminal B',
-        destination: 'St. Jude Oncology Center',
-        status: 'Completed',
+        organization_id: orgId,
+        driver_id: driver2Id,
+        driver_name: 'Theja Ngullie',
+        driver_phone: '+91 94360 55812',
+        vehicle_id: 'AS-12-CF-8821',
+        origin: 'Tezpur Medical Regional Depot, Assam',
+        destination: 'Itanagar State Vaccine Depot, Arunachal Pradesh',
+        origin_state: 'Assam',
+        origin_district: 'Sonitpur',
+        origin_city: 'Tezpur',
+        destination_state: 'Arunachal Pradesh',
+        destination_district: 'Papum Pare',
+        destination_city: 'Itanagar',
+        origin_lat: 26.6528,
+        origin_lng: 92.7926,
+        destination_lat: 27.0844,
+        destination_lng: 93.6053,
+        route_corridor: 'NH-15 / NH-415 Tezpur → Banderdewa → Itanagar',
+        terrain_type: 'Mountainous',
+        progress_percent: 100,
+        estimated_distance_km: 168,
+        gps_update_interval_seconds: 15,
+        units_count: 950,
+        status: 'Delivered',
         start_time: iso(-86_400_000),
         estimated_delivery: iso(-79_200_000),
         end_time: iso(-78_000_000),
         created_at: iso(-90_000_000),
       },
+      {
+        id: 'shp-kol-slg',
+        shipment_code: 'SHP-2026-412',
+        medicine_id: vaccineId,
+        device_id: device2Id,
+        organization_id: orgId,
+        driver_id: driver2Id,
+        driver_name: 'Theja Ngullie',
+        driver_phone: '+91 94360 55812',
+        vehicle_id: 'WB-02-RC-7714',
+        origin: 'Kolkata Eastern Pharma Hub, West Bengal',
+        destination: 'Siliguri North Bengal Corridor Hub, West Bengal',
+        origin_state: 'West Bengal',
+        origin_district: 'Kolkata',
+        origin_city: 'Kolkata',
+        destination_state: 'West Bengal',
+        destination_district: 'Darjeeling',
+        destination_city: 'Siliguri',
+        origin_lat: 22.5726,
+        origin_lng: 88.3639,
+        destination_lat: 26.7271,
+        destination_lng: 88.3953,
+        route_corridor: 'NH-12 Kolkata → Malda → Siliguri (NE Gateway)',
+        terrain_type: 'Valley / Highway',
+        progress_percent: 0,
+        estimated_distance_km: 562,
+        gps_update_interval_seconds: 15,
+        units_count: 2600,
+        status: 'Scheduled',
+        start_time: null,
+        estimated_delivery: iso(28_800_000),
+        end_time: null,
+        created_at: iso(-2_400_000),
+      },
     ],
-    readings: [...completedReadings, ...activeReadings],
+    readings: [...completedReadings, ...shp410Readings, ...shp411Readings, ...activeReadings],
+    gps_trails: gpsTrails,
     alerts: [
+      {
+        id: 'alt-410-warn',
+        device_id: device3Id,
+        shipment_id: shipment2Id,
+        medicine_id: vaccineId,
+        alert_type: 'HIGH_TEMP_WARNING',
+        severity: 'WARNING',
+        temperature: 7.5,
+        message: 'Measured 7.5°C approaching 8.0°C upper threshold on NH-29 climb.',
+        driver_guidance: 'Monitor refrigeration cycle on uphill stretch toward Kohima.',
+        acknowledged: false,
+        acknowledged_by: null,
+        acknowledged_at: null,
+        created_at: iso(-120_000),
+        alarm_status: 'ACTIVE',
+        repeat_interval_seconds: 20,
+        repeat_count: 1,
+        last_triggered_at: iso(-120_000),
+        latitude: 25.784,
+        longitude: 93.918,
+      },
       {
         id: 'alt-hist-401',
         device_id: device2Id,
@@ -264,12 +664,21 @@ function createInitialSeed(): PersistedDatabase {
         alert_type: 'HIGH_TEMP_EXCURSION',
         severity: 'CRITICAL',
         temperature: 6.9,
-        message: 'Measured 6.9°C exceeded configured maximum of 6.0°C during loading bay transfer.',
+        message: 'Measured 6.9°C exceeded configured maximum of 6.0°C during Banderdewa checkpoint transfer.',
         driver_guidance: 'Inspect cargo seal and restore active cooling immediately.',
         acknowledged: true,
-        acknowledged_by: 'David Chen',
+        acknowledged_by: 'Theja Ngullie',
+        acknowledged_driver_id: driver2Id,
         acknowledged_at: iso(-81_800_000),
+        temperature_at_ack: 6.7,
         created_at: iso(-82_200_000),
+        alarm_status: 'RESOLVED',
+        repeat_interval_seconds: 20,
+        repeat_count: 4,
+        last_triggered_at: iso(-82_120_000),
+        latitude: 27.01,
+        longitude: 93.75,
+        excursion_started_at: iso(-82_200_000),
       },
     ],
     excursions: [
@@ -286,6 +695,54 @@ function createInitialSeed(): PersistedDatabase {
         min_temperature: 6.2,
       },
     ],
+    driver_issues: [],
+    timeline: [
+      {
+        id: 'tl-408-1',
+        shipment_id: activeShipmentId,
+        event_type: 'CREATED',
+        title: 'Dispatch Manifest Created',
+        detail: '1,400 units Insulin Glargine assigned to Bikash Das (AS-01-RC-4412).',
+        actor_name: 'Dr. Ananya Sharma',
+        created_at: iso(-10_800_000),
+      },
+      {
+        id: 'tl-408-2',
+        shipment_id: activeShipmentId,
+        event_type: 'STARTED',
+        title: 'Departed Guwahati Central Cold Hub',
+        detail: 'Pre-chilled cargo bay verified at 4.6°C on NH-6 corridor.',
+        actor_name: 'Bikash Das',
+        created_at: iso(-7_200_000),
+      },
+      {
+        id: 'tl-401-1',
+        shipment_id: completedShipmentId,
+        event_type: 'TEMP_ALERT',
+        title: 'Critical Excursion Detected (6.9°C)',
+        detail: 'Above 6.0°C maximum near Banderdewa checkpoint.',
+        actor_name: 'MTG-ESP32-002',
+        created_at: iso(-82_200_000),
+      },
+      {
+        id: 'tl-401-2',
+        shipment_id: completedShipmentId,
+        event_type: 'ALARM_ACK',
+        title: 'Driver Acknowledged Alarm',
+        detail: 'Buzzer silenced by Theja Ngullie at 6.7°C; cargo seal inspected.',
+        actor_name: 'Theja Ngullie',
+        created_at: iso(-81_800_000),
+      },
+      {
+        id: 'tl-401-3',
+        shipment_id: completedShipmentId,
+        event_type: 'DELIVERED',
+        title: 'Delivered to Itanagar State Vaccine Depot',
+        detail: 'Cold-chain audit log archived.',
+        actor_name: 'Theja Ngullie',
+        created_at: iso(-78_000_000),
+      },
+    ],
     settings: {
       operation_mode: 'DEMO',
       stale_timeout_seconds: 20,
@@ -295,6 +752,10 @@ function createInitialSeed(): PersistedDatabase {
       local_network_url: 'http://192.168.1.100:3000',
       demo_scenario: 'SCENARIO_1_NORMAL',
       demo_auto_drift: false,
+      gps_update_interval_seconds: 10,
+      gps_simulation_enabled: true,
+      alarm_repeat_interval_seconds: 20,
+      region_focus: 'Northeast India',
     },
     active_shipment_id: activeShipmentId,
     pending_commands: {},
@@ -303,10 +764,11 @@ function createInitialSeed(): PersistedDatabase {
 
 export class MediTempStore {
   private db: PersistedDatabase;
-  private onBroadcast: (event: string, payload: unknown) => void;
+  private onBroadcast: (event: string, payload?: unknown) => void;
   private lastAlertStateByDevice: Record<string, SafetyStatus> = {};
+  private lastGpsSimTickMs = 0;
 
-  constructor(onBroadcast: (event: string, payload: unknown) => void) {
+  constructor(onBroadcast: (event: string, payload?: unknown) => void) {
     this.onBroadcast = onBroadcast;
     this.db = this.loadOrSeed();
   }
@@ -318,19 +780,9 @@ export class MediTempStore {
       }
       if (fs.existsSync(DB_FILE)) {
         const raw = fs.readFileSync(DB_FILE, 'utf-8');
-        const parsed = JSON.parse(raw) as PersistedDatabase;
+        const parsed = JSON.parse(raw) as Partial<PersistedDatabase>;
         if (parsed && Array.isArray(parsed.medicines) && Array.isArray(parsed.shipments)) {
-          // Ensure env token hash stays synced if env var provided
-          const envToken = process.env.ESP32_DEFAULT_DEVICE_TOKEN?.trim();
-          if (envToken) {
-            const hash = hashToken(envToken);
-            for (const dev of parsed.devices) {
-              if (!dev.device_token_hash) {
-                dev.device_token_hash = hash;
-              }
-            }
-          }
-          return parsed;
+          return this.migrateLegacyDatabase(parsed);
         }
       }
     } catch {
@@ -339,6 +791,125 @@ export class MediTempStore {
     const seed = createInitialSeed();
     this.persistSync(seed);
     return seed;
+  }
+
+  /**
+   * Non-destructive upgrade if an older pre-NE-India data/meditemp-db.json exists on disk.
+   */
+  private migrateLegacyDatabase(parsed: Partial<PersistedDatabase>): PersistedDatabase {
+    const seed = createInitialSeed();
+    const envToken = process.env.ESP32_DEFAULT_DEVICE_TOKEN?.trim();
+    const envTokenHash = envToken ? hashToken(envToken) : null;
+
+    const db: PersistedDatabase = {
+      organizations: parsed.organizations?.length ? parsed.organizations : seed.organizations,
+      users: parsed.users?.length ? (parsed.users as UserProfile[]) : seed.users,
+      medicines: parsed.medicines?.length ? parsed.medicines : seed.medicines,
+      devices: (parsed.devices || seed.devices).map((d) => ({
+        ...d,
+        device_token_hash: d.device_token_hash || envTokenHash,
+        alarm_repeat_interval_seconds: d.alarm_repeat_interval_seconds ?? 20,
+        gps_module_connected: d.gps_module_connected ?? true,
+      })),
+      shipments: parsed.shipments || seed.shipments,
+      readings: parsed.readings || seed.readings,
+      gps_trails: parsed.gps_trails || seed.gps_trails,
+      alerts: parsed.alerts || seed.alerts,
+      excursions: parsed.excursions || seed.excursions,
+      driver_issues: parsed.driver_issues || seed.driver_issues,
+      timeline: parsed.timeline || seed.timeline,
+      settings: {
+        ...seed.settings,
+        ...(parsed.settings || {}),
+        alarm_repeat_interval_seconds: parsed.settings?.alarm_repeat_interval_seconds ?? 20,
+        gps_update_interval_seconds: parsed.settings?.gps_update_interval_seconds ?? 10,
+        gps_simulation_enabled: parsed.settings?.gps_simulation_enabled ?? true,
+        region_focus: 'Northeast India',
+      },
+      active_shipment_id: parsed.active_shipment_id || seed.active_shipment_id,
+      pending_commands: parsed.pending_commands || {},
+    };
+
+    const dedupeById = <T extends { id: string }>(items: T[]): T[] => {
+      const map = new Map<string, T>();
+      for (const item of items) {
+        if (item?.id) map.set(item.id, item);
+      }
+      return Array.from(map.values());
+    };
+
+    // Upgrade legacy @meditemp.local placeholder accounts in-place & deduplicate user IDs
+    const userById = new Map<string, UserProfile>();
+    for (const u of db.users) {
+      if (!u?.id) continue;
+      const existing = userById.get(u.id);
+      if (!existing || existing.email.endsWith('@meditemp.local')) {
+        userById.set(u.id, {
+          ...u,
+          password_hash: u.password_hash ?? existing?.password_hash ?? null,
+        });
+      }
+    }
+    db.users = Array.from(userById.values());
+
+    // Ensure NE India role accounts exist with strictly unique IDs and emails
+    for (const seedUser of seed.users) {
+      const idxById = db.users.findIndex((u) => u.id === seedUser.id);
+      const hasEmail = db.users.some((u) => u.email.toLowerCase() === seedUser.email.toLowerCase());
+      if (idxById !== -1 && db.users[idxById].email.endsWith('@meditemp.local')) {
+        db.users[idxById] = {
+          ...seedUser,
+          password_hash: db.users[idxById].password_hash ?? seedUser.password_hash ?? null,
+        };
+      } else if (!hasEmail && idxById === -1) {
+        db.users.push(seedUser);
+      } else if (!hasEmail && idxById !== -1) {
+        db.users.push({ ...seedUser, id: `${seedUser.id}-ne` });
+      }
+    }
+
+    // Ensure devices 3 & 4 exist for multi-shipment NE monitoring
+    for (const seedDev of seed.devices) {
+      if (!db.devices.some((d) => d.id === seedDev.id)) {
+        db.devices.push(seedDev);
+      }
+    }
+    // Ensure NE India regional fields are populated on legacy shipments
+    for (const shp of db.shipments) {
+      const seedMatch = seed.shipments.find((s) => s.id === shp.id);
+      if (seedMatch && !shp.origin_state) {
+        Object.assign(shp, {
+          ...seedMatch,
+          medicine_id: shp.medicine_id,
+          status: shp.status,
+        });
+      }
+    }
+    for (const seedShp of seed.shipments) {
+      if (!db.shipments.some((s) => s.id === seedShp.id)) {
+        db.shipments.push(seedShp);
+      }
+    }
+    for (const trail of seed.gps_trails) {
+      if (!db.gps_trails.some((t) => t.id === trail.id)) {
+        db.gps_trails.push(trail);
+      }
+    }
+
+    db.organizations = dedupeById(db.organizations);
+    db.users = dedupeById(db.users);
+    db.medicines = dedupeById(db.medicines);
+    db.devices = dedupeById(db.devices);
+    db.shipments = dedupeById(db.shipments);
+    db.readings = dedupeById(db.readings);
+    db.gps_trails = dedupeById(db.gps_trails);
+    db.alerts = dedupeById(db.alerts);
+    db.excursions = dedupeById(db.excursions);
+    db.driver_issues = dedupeById(db.driver_issues);
+    db.timeline = dedupeById(db.timeline);
+
+    this.persistSync(db);
+    return db;
   }
 
   private persistSync(target: PersistedDatabase = this.db): void {
@@ -354,24 +925,170 @@ export class MediTempStore {
     }
   }
 
+  public getLoginCatalog() {
+    const adminUser = this.db.users.find((u) => u.role === 'admin');
+    const adminHasPassword = Boolean(adminUser?.password_hash) || Boolean(process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim());
+    const org = this.db.organizations[0];
+    return {
+      organization: org ? { id: org.id, name: org.name, code: org.code, primary_state: org.primary_state } : undefined,
+      operation_mode: this.db.settings.operation_mode,
+      admin_claimed: adminHasPassword,
+      accounts: [],
+    };
+  }
+
+  public authenticateUser(email: string, password: string): UserProfile | null {
+    const user = this.db.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    if (!user) return null;
+
+    // Check env override for admin
+    const envAdminPass = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
+    if (user.role === 'admin' && envAdminPass && password === envAdminPass) {
+      return user;
+    }
+
+    if (user.password_hash && verifyPassword(password, user.password_hash)) {
+      return user;
+    }
+
+    return null;
+  }
+
+  public claimAdminPassword(password: string): UserProfile | null {
+    const adminUser = this.db.users.find((u) => u.role === 'admin');
+    if (!adminUser) return null;
+    if (adminUser.password_hash || process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim()) {
+      return null;
+    }
+    adminUser.password_hash = hashPassword(password);
+    this.persistSync();
+    return adminUser;
+  }
+
+  public getUserById(userId: string): UserProfile | undefined {
+    return this.db.users.find((u) => u.id === userId);
+  }
+
+  public getUserByEmail(email: string): UserProfile | undefined {
+    return this.db.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+  }
+
+  public createUser(params: {
+    name: string;
+    email: string;
+    role: UserRole;
+    phone: string;
+    assigned_state?: string;
+    password?: string;
+  }): UserProfile {
+    const user: UserProfile = {
+      id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: params.name.trim(),
+      email: params.email.trim().toLowerCase(),
+      role: params.role,
+      organization_id: this.db.organizations[0]?.id || 'org-ne-pharma-01',
+      phone: params.phone.trim() || '+91 98640 00000',
+      assigned_state: params.assigned_state || 'Assam',
+      password_hash: params.password ? hashPassword(params.password) : null,
+      created_at: new Date().toISOString(),
+    };
+    this.db.users.push(user);
+    this.persistSync();
+    this.broadcastFullSync();
+    return user;
+  }
+
+  public setUserPassword(userId: string, password: string): UserProfile | null {
+    const user = this.db.users.find((u) => u.id === userId);
+    if (!user) return null;
+    user.password_hash = hashPassword(password);
+    this.persistSync();
+    this.broadcastFullSync();
+    return user;
+  }
+
   public getPublicState() {
-    // Strip device_token_hash before sending to client!
     const sanitizedDevices = this.db.devices.map(({ device_token_hash, ...rest }) => ({
       ...rest,
       has_token_configured: Boolean(device_token_hash),
     }));
 
+    const sanitizedUsers = this.db.users.map(({ password_hash, ...rest }) => ({
+      ...rest,
+      has_password: Boolean(password_hash),
+    }));
+
     return {
-      users: this.db.users,
+      organizations: this.db.organizations,
+      users: sanitizedUsers,
       medicines: this.db.medicines,
       devices: sanitizedDevices,
       shipments: this.db.shipments,
       readings: this.db.readings.slice(-1500),
+      gps_trails: this.db.gps_trails.slice(-1500),
       alerts: this.db.alerts.slice(0, 300),
       excursions: this.db.excursions,
+      driver_issues: this.db.driver_issues.slice(0, 200),
+      timeline: this.db.timeline.slice(0, 400),
       settings: this.db.settings,
       active_shipment_id: this.db.active_shipment_id,
     };
+  }
+
+  /**
+   * Role-based projection:
+   * - Drivers ONLY receive their assigned shipments, devices, readings, alerts, excursions, and GPS trails.
+   * - Authority / Admin receive the complete organization fleet view.
+   */
+  public getPublicStateForSession(session: AuthSession) {
+    const full = this.getPublicState();
+    if (isAuthorityRole(session.role)) {
+      return full;
+    }
+
+    const assignedShipments = full.shipments.filter(
+      (s) => s.driver_id === session.userId || s.driver_name.toLowerCase() === session.name.toLowerCase()
+    );
+    const assignedShipmentIds = new Set(assignedShipments.map((s) => s.id));
+    const assignedDeviceIds = new Set(assignedShipments.map((s) => s.device_id));
+    const assignedMedicineIds = new Set(assignedShipments.map((s) => s.medicine_id));
+
+    const driverActiveShipment =
+      assignedShipments.find((s) => s.id === full.active_shipment_id) ||
+      assignedShipments.find((s) => s.status === 'In Transit' || s.status === 'Alert') ||
+      assignedShipments[0];
+
+    return {
+      organizations: full.organizations,
+      users: full.users.filter((u) => u.id === session.userId),
+      medicines: full.medicines.filter((m) => assignedMedicineIds.has(m.id)),
+      devices: full.devices.filter((d) => assignedDeviceIds.has(d.id)),
+      shipments: assignedShipments,
+      readings: full.readings.filter((r) => assignedShipmentIds.has(r.shipment_id)),
+      gps_trails: full.gps_trails.filter((g) => assignedShipmentIds.has(g.shipment_id)),
+      alerts: full.alerts.filter((a) => assignedShipmentIds.has(a.shipment_id)),
+      excursions: full.excursions.filter((e) => assignedShipmentIds.has(e.shipment_id)),
+      driver_issues: full.driver_issues.filter((i) => assignedShipmentIds.has(i.shipment_id)),
+      timeline: full.timeline.filter((t) => assignedShipmentIds.has(t.shipment_id)),
+      settings: full.settings,
+      active_shipment_id: driverActiveShipment?.id || '',
+    };
+  }
+
+  public isShipmentAssignedToDriver(shipmentId: string, session: AuthSession): boolean {
+    if (isAuthorityRole(session.role)) return true;
+    const shp = this.db.shipments.find((s) => s.id === shipmentId);
+    if (!shp) return false;
+    return shp.driver_id === session.userId || shp.driver_name.toLowerCase() === session.name.toLowerCase();
+  }
+
+  public isDeviceAssignedToDriver(deviceId: string, session: AuthSession): boolean {
+    if (isAuthorityRole(session.role)) return true;
+    return this.db.shipments.some(
+      (s) =>
+        s.device_id === deviceId &&
+        (s.driver_id === session.userId || s.driver_name.toLowerCase() === session.name.toLowerCase())
+    );
   }
 
   public getActiveShipment(): ShipmentRecord | undefined {
@@ -388,6 +1105,14 @@ export class MediTempStore {
 
   public getDevice(id: string) {
     return this.db.devices.find((d) => d.id === id);
+  }
+
+  public getShipment(id: string) {
+    return this.db.shipments.find((s) => s.id === id);
+  }
+
+  public getAlert(id: string) {
+    return this.db.alerts.find((a) => a.id === id);
   }
 
   public verifyDeviceToken(deviceId: string, token: string): boolean {
@@ -407,8 +1132,24 @@ export class MediTempStore {
     return { rawToken };
   }
 
+  private addTimelineEvent(event: Omit<ShipmentTimelineEvent, 'id' | 'created_at'> & { created_at?: string }) {
+    this.db.timeline.unshift({
+      id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      shipment_id: event.shipment_id,
+      event_type: event.event_type,
+      title: event.title,
+      detail: event.detail,
+      actor_name: event.actor_name,
+      created_at: event.created_at || new Date().toISOString(),
+    });
+    if (this.db.timeline.length > 600) {
+      this.db.timeline = this.db.timeline.slice(0, 600);
+    }
+  }
+
   public ingestTelemetry(params: {
     deviceId: string;
+    shipmentId?: string | null;
     temperature: number | null;
     sensorConnected: boolean;
     isSimulated: boolean;
@@ -417,25 +1158,42 @@ export class MediTempStore {
     wifiRssi?: number | null;
     firmwareVersion?: string;
     timestamp?: string;
+    gps?: {
+      latitude?: number;
+      longitude?: number;
+      accuracy_m?: number;
+      speed_kmh?: number;
+      heading?: number | null;
+      gps_fix?: boolean;
+      is_simulated?: boolean;
+    } | null;
+    alarmAckFromDevice?: boolean;
+    offlineQueued?: boolean;
   }) {
-    const nowIso = params.timestamp && Number.isFinite(Date.parse(params.timestamp))
-      ? new Date(params.timestamp).toISOString()
-      : new Date().toISOString();
+    const nowIso =
+      params.timestamp && Number.isFinite(Date.parse(params.timestamp))
+        ? new Date(params.timestamp).toISOString()
+        : new Date().toISOString();
 
     const dev = this.getDevice(params.deviceId);
     if (!dev) {
       throw new Error(`Unknown device_id: ${params.deviceId}`);
     }
 
-    // Find active shipment bound to this device or global active shipment
     const shipment =
+      (params.shipmentId
+        ? this.db.shipments.find((s) => s.id === params.shipmentId || s.shipment_code === params.shipmentId)
+        : undefined) ||
       this.db.shipments.find(
         (s) => s.device_id === dev.id && (s.status === 'In Transit' || s.status === 'Alert')
-      ) || this.getActiveShipment();
+      ) ||
+      this.db.shipments.find((s) => s.device_id === dev.id) ||
+      this.getActiveShipment();
 
     const medicine = shipment ? this.getMedicine(shipment.medicine_id) : this.db.medicines[0];
 
     dev.last_seen = nowIso;
+    dev.last_heartbeat_at = nowIso;
     dev.sensor_connected = params.sensorConnected;
     dev.current_temperature = params.sensorConnected ? params.temperature : null;
     if (params.ipAddress !== undefined) dev.ip_address = params.ipAddress;
@@ -443,6 +1201,51 @@ export class MediTempStore {
     if (params.wifiRssi !== undefined) dev.wifi_rssi = params.wifiRssi;
     if (params.firmwareVersion) dev.firmware_version = params.firmwareVersion;
     dev.connection_status = params.sensorConnected ? 'ONLINE' : 'SENSOR_DISCONNECTED';
+
+    // Handle optional GPS packet
+    if (params.gps !== undefined && params.gps !== null) {
+      const hasValidCoords =
+        params.gps.gps_fix !== false &&
+        typeof params.gps.latitude === 'number' &&
+        typeof params.gps.longitude === 'number' &&
+        Number.isFinite(params.gps.latitude) &&
+        Number.isFinite(params.gps.longitude) &&
+        Math.abs(params.gps.latitude) <= 90 &&
+        Math.abs(params.gps.longitude) <= 180;
+
+      if (hasValidCoords && params.gps.latitude !== undefined && params.gps.longitude !== undefined) {
+        const gpsPos: GpsPosition = {
+          latitude: Number(params.gps.latitude.toFixed(6)),
+          longitude: Number(params.gps.longitude.toFixed(6)),
+          accuracy_m: Number((params.gps.accuracy_m ?? 10).toFixed(1)),
+          speed_kmh: Number((params.gps.speed_kmh ?? 0).toFixed(1)),
+          heading: params.gps.heading !== undefined && params.gps.heading !== null ? Number(params.gps.heading.toFixed(0)) : null,
+          gps_fix: true,
+          gps_status: 'LIVE',
+          is_simulated: params.gps.is_simulated ?? params.isSimulated,
+          recorded_at: nowIso,
+        };
+        dev.gps_module_connected = true;
+        dev.last_gps = gpsPos;
+
+        if (shipment) {
+          this.recordGpsPoint(shipment, dev.id, gpsPos);
+        }
+      } else {
+        // GPS fix lost: do NOT invent coordinates! Preserve last known coordinates & mark UNAVAILABLE.
+        dev.gps_module_connected = false;
+        if (dev.last_gps) {
+          dev.last_gps = {
+            ...dev.last_gps,
+            gps_fix: false,
+            gps_status: 'UNAVAILABLE',
+          };
+        }
+        if (shipment && medicine) {
+          this.maybeCreateGpsLossAlert(shipment, medicine, dev.id, nowIso);
+        }
+      }
+    }
 
     const evaluation = evaluateTemperatureSafety({
       temperature: params.temperature,
@@ -454,25 +1257,60 @@ export class MediTempStore {
       nowMs: Date.now(),
     });
 
-    // Update hardware LED & Buzzer state based on safety status
+    // Determine if there is currently an unacknowledged critical alert for this shipment/device
+    const activeUnackCritical = shipment
+      ? this.db.alerts.find(
+          (a) =>
+            a.shipment_id === shipment.id &&
+            a.device_id === dev.id &&
+            a.severity === 'CRITICAL' &&
+            !a.acknowledged &&
+            a.alarm_status === 'ACTIVE'
+        )
+      : undefined;
+
+    // Hardware LED & Buzzer state: respect acknowledgment silencing if already acknowledged for the current critical event!
     if (evaluation.status === 'SAFE') {
       dev.green_led_active = true;
       dev.red_led_active = false;
       dev.buzzer_active = false;
+      dev.active_alarm_event_id = null;
+      // Mark previously acknowledged critical alerts as temperature-recovered (RESOLVED) while preserving history!
+      if (shipment) {
+        let recoveredAny = false;
+        for (const a of this.db.alerts) {
+          if (a.shipment_id === shipment.id && a.severity === 'CRITICAL' && a.alarm_status !== 'RESOLVED') {
+            if (a.acknowledged) {
+              a.alarm_status = 'RESOLVED';
+              recoveredAny = true;
+            }
+          }
+        }
+        if (shipment.status === 'Alert') {
+          shipment.status = 'In Transit';
+        }
+        if (recoveredAny) {
+          this.addTimelineEvent({
+            shipment_id: shipment.id,
+            event_type: 'TEMP_RECOVERED',
+            title: 'Temperature Returned Within Safe Range',
+            detail: `Measured ${params.temperature?.toFixed(1)}°C inside ${medicine?.min_temperature.toFixed(1)}°C–${medicine?.max_temperature.toFixed(1)}°C.`,
+            actor_name: dev.id,
+            created_at: nowIso,
+          });
+        }
+      }
     } else if (evaluation.status === 'WARNING') {
       dev.green_led_active = true;
       dev.red_led_active = false;
-      dev.buzzer_active = false;
+      dev.buzzer_active = Boolean(activeUnackCritical);
     } else if (evaluation.status === 'CRITICAL') {
       dev.green_led_active = false;
       dev.red_led_active = true;
-      if (this.db.settings.auto_alarm_on_critical) {
-        dev.buzzer_active = true;
-      }
     } else {
       dev.green_led_active = false;
       dev.red_led_active = true;
-      dev.buzzer_active = this.db.settings.auto_alarm_on_critical;
+      dev.buzzer_active = this.db.settings.auto_alarm_on_critical && Boolean(activeUnackCritical);
     }
 
     const reading: TemperatureReading = {
@@ -491,10 +1329,14 @@ export class MediTempStore {
       this.db.readings = this.db.readings.slice(-2000);
     }
 
-    // Excursion Tracking (Server-side continuous exposure log)
     if (shipment && medicine) {
       this.updateExcursions(shipment, medicine, dev.id, params.temperature, evaluation.status, nowIso);
-      this.maybeCreateAlert(shipment, medicine, dev.id, params.temperature, evaluation, nowIso);
+      this.maybeCreateAlert(shipment, medicine, dev, params.temperature, evaluation, nowIso);
+    }
+
+    // If ESP32 hardware button acknowledged locally
+    if (params.alarmAckFromDevice && activeUnackCritical) {
+      this.acknowledgeAlert(activeUnackCritical.id, shipment?.driver_name || `Device ${dev.id}`, shipment?.driver_id);
     }
 
     const pendingCommands = this.db.pending_commands[dev.id] || [];
@@ -515,12 +1357,111 @@ export class MediTempStore {
           }
         : null,
       alarm: {
+        active: dev.buzzer_active,
+        acknowledged: !activeUnackCritical,
         buzzer: dev.buzzer_active,
         red_led: dev.red_led_active,
         green_led: dev.green_led_active,
+        repeat_interval_seconds: this.db.settings.alarm_repeat_interval_seconds ?? 20,
       },
       pending_commands: pendingCommands,
     };
+  }
+
+  private recordGpsPoint(shipment: ShipmentRecord, deviceId: string, gps: GpsPosition) {
+    // Avoid spamming identical stationary points within 4 seconds
+    const last = this.db.gps_trails
+      .filter((t) => t.shipment_id === shipment.id)
+      .slice(-1)[0];
+    if (last) {
+      const timeDiff = Math.abs(Date.parse(gps.recorded_at) - Date.parse(last.recorded_at));
+      const samePos =
+        Math.abs(last.latitude - gps.latitude) < 0.0001 &&
+        Math.abs(last.longitude - gps.longitude) < 0.0001;
+      if (samePos && timeDiff < 4000) {
+        return;
+      }
+    }
+
+    this.db.gps_trails.push({
+      id: `gps-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      shipment_id: shipment.id,
+      device_id: deviceId,
+      latitude: gps.latitude,
+      longitude: gps.longitude,
+      accuracy_m: gps.accuracy_m,
+      speed_kmh: gps.speed_kmh,
+      heading: gps.heading,
+      gps_fix: gps.gps_fix,
+      is_simulated: gps.is_simulated,
+      recorded_at: gps.recorded_at,
+    });
+    if (this.db.gps_trails.length > 3000) {
+      this.db.gps_trails = this.db.gps_trails.slice(-2200);
+    }
+
+    // Update shipment progress based on remaining distance to destination
+    if (
+      typeof shipment.origin_lat === 'number' &&
+      typeof shipment.origin_lng === 'number' &&
+      typeof shipment.destination_lat === 'number' &&
+      typeof shipment.destination_lng === 'number'
+    ) {
+      const totalKm = Math.max(
+        1,
+        haversineKm(shipment.origin_lat, shipment.origin_lng, shipment.destination_lat, shipment.destination_lng)
+      );
+      const remainingKm = haversineKm(gps.latitude, gps.longitude, shipment.destination_lat, shipment.destination_lng);
+      const pct = Math.max(2, Math.min(99, Math.round(((totalKm - remainingKm) / totalKm) * 100)));
+      shipment.progress_percent = pct;
+    }
+  }
+
+  private maybeCreateGpsLossAlert(
+    shipment: ShipmentRecord,
+    medicine: MedicineProfile,
+    deviceId: string,
+    nowIso: string
+  ) {
+    const recentGpsAlert = this.db.alerts.find(
+      (a) =>
+        a.shipment_id === shipment.id &&
+        a.alert_type === 'GPS_LOSS' &&
+        !a.acknowledged &&
+        Date.now() - Date.parse(a.created_at) < 60_000
+    );
+    if (recentGpsAlert) return;
+
+    const dev = this.getDevice(deviceId);
+    const alert: AlertRecord = {
+      id: `alt-gps-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      device_id: deviceId,
+      shipment_id: shipment.id,
+      medicine_id: medicine.id,
+      alert_type: 'GPS_LOSS',
+      severity: 'WARNING',
+      temperature: dev?.current_temperature ?? null,
+      message: `GPS satellite fix lost on ${deviceId}. Displaying last known coordinates only.`,
+      driver_guidance: 'Verify external UART GPS antenna connection on roof/windshield mount.',
+      acknowledged: false,
+      acknowledged_by: null,
+      acknowledged_at: null,
+      created_at: nowIso,
+      alarm_status: 'ACTIVE',
+      latitude: dev?.last_gps?.latitude ?? null,
+      longitude: dev?.last_gps?.longitude ?? null,
+    };
+
+    this.db.alerts.unshift(alert);
+    this.addTimelineEvent({
+      shipment_id: shipment.id,
+      event_type: 'GPS_LOSS',
+      title: 'GPS Signal Lost',
+      detail: 'No live satellite fix; holding last known coordinates.',
+      actor_name: deviceId,
+      created_at: nowIso,
+    });
+    this.onBroadcast('alert:created', alert);
   }
 
   private updateExcursions(
@@ -552,7 +1493,6 @@ export class MediTempStore {
             Math.floor((Date.parse(nowIso) - Date.parse(openExcursion.start_time)) / 1000)
           );
         } else {
-          // Close opposite excursion and start new one
           openExcursion.end_time = nowIso;
           openExcursion.duration_seconds = Math.max(
             1,
@@ -586,7 +1526,6 @@ export class MediTempStore {
         });
       }
     } else if (openExcursion && (status === 'SAFE' || status === 'WARNING')) {
-      // Close active excursion when temperature returns within limits, preserving record!
       openExcursion.end_time = nowIso;
       openExcursion.duration_seconds = Math.max(
         1,
@@ -598,26 +1537,64 @@ export class MediTempStore {
   private maybeCreateAlert(
     shipment: ShipmentRecord,
     medicine: MedicineProfile,
-    deviceId: string,
+    dev: DeviceRecord & { device_token_hash: string | null },
     temperature: number | null,
     evaluation: ReturnType<typeof evaluateTemperatureSafety>,
     nowIso: string
   ) {
-    const prevStatus = this.lastAlertStateByDevice[deviceId] || 'SAFE';
-    this.lastAlertStateByDevice[deviceId] = evaluation.status;
+    const prevStatus = this.lastAlertStateByDevice[dev.id] || 'SAFE';
+    this.lastAlertStateByDevice[dev.id] = evaluation.status;
 
     if (evaluation.status === 'SAFE') return;
 
-    // Trigger alert on status escalation or if no unacknowledged alert of same severity exists in last 45s
-    const recentSame = this.db.alerts.find(
-      (a) =>
-        a.shipment_id === shipment.id &&
-        a.severity === (evaluation.status === 'SENSOR_ERROR' ? 'ERROR' : evaluation.status) &&
-        !a.acknowledged &&
-        Date.now() - Date.parse(a.created_at) < 45_000
-    );
+    const repeatInterval = this.db.settings.alarm_repeat_interval_seconds ?? 20;
 
-    if (prevStatus === evaluation.status && recentSame) return;
+    // For CRITICAL temperature events:
+    // If an unacknowledged CRITICAL alert already exists for this ongoing excursion, keep repeating that single event every 20s rather than duplicating it.
+    // If the previous critical alert was acknowledged AND temperature remained critical, do NOT spawn a new buzzer event until temperature recovers to SAFE and a NEW independent event occurs!
+    if (evaluation.status === 'CRITICAL') {
+      const existingUnackCritical = this.db.alerts.find(
+        (a) =>
+          a.shipment_id === shipment.id &&
+          a.severity === 'CRITICAL' &&
+          !a.acknowledged &&
+          a.alarm_status === 'ACTIVE'
+      );
+      if (existingUnackCritical) {
+        dev.buzzer_active = this.db.settings.auto_alarm_on_critical;
+        dev.active_alarm_event_id = existingUnackCritical.id;
+        return;
+      }
+
+      // Check if an already-acknowledged critical alert exists for an ongoing unrecovered excursion
+      const openExcursion = this.db.excursions.find(
+        (e) => e.shipment_id === shipment.id && e.end_time === null
+      );
+      const ackedForSameExcursion = this.db.alerts.find(
+        (a) =>
+          a.shipment_id === shipment.id &&
+          a.severity === 'CRITICAL' &&
+          a.acknowledged &&
+          a.alarm_status === 'ACKNOWLEDGED' &&
+          (!openExcursion || Date.parse(a.created_at) >= Date.parse(openExcursion.start_time) - 5000)
+      );
+
+      if (ackedForSameExcursion) {
+        // Keep buzzer silenced while maintaining visual critical state
+        dev.buzzer_active = false;
+        return;
+      }
+    } else {
+      // WARNING / ERROR deduplication
+      const recentSame = this.db.alerts.find(
+        (a) =>
+          a.shipment_id === shipment.id &&
+          a.severity === (evaluation.status === 'SENSOR_ERROR' ? 'ERROR' : evaluation.status) &&
+          !a.acknowledged &&
+          Date.now() - Date.parse(a.created_at) < 45_000
+      );
+      if (prevStatus === evaluation.status && recentSame) return;
+    }
 
     let alertType: AlertRecord['alert_type'] = 'SENSOR_FAILURE';
     let severity: AlertRecord['severity'] = 'ERROR';
@@ -632,7 +1609,7 @@ export class MediTempStore {
 
     const alert: AlertRecord = {
       id: `alt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      device_id: deviceId,
+      device_id: dev.id,
       shipment_id: shipment.id,
       medicine_id: medicine.id,
       alert_type: alertType,
@@ -644,6 +1621,15 @@ export class MediTempStore {
       acknowledged_by: null,
       acknowledged_at: null,
       created_at: nowIso,
+      alarm_status: 'ACTIVE',
+      repeat_interval_seconds: severity === 'CRITICAL' ? repeatInterval : undefined,
+      repeat_count: 1,
+      last_triggered_at: nowIso,
+      acknowledged_driver_id: null,
+      temperature_at_ack: null,
+      latitude: dev.last_gps?.latitude ?? null,
+      longitude: dev.last_gps?.longitude ?? null,
+      excursion_started_at: nowIso,
     };
 
     this.db.alerts.unshift(alert);
@@ -651,7 +1637,76 @@ export class MediTempStore {
       this.db.alerts = this.db.alerts.slice(0, 500);
     }
 
+    if (severity === 'CRITICAL') {
+      dev.buzzer_active = this.db.settings.auto_alarm_on_critical;
+      dev.red_led_active = true;
+      dev.active_alarm_event_id = alert.id;
+      dev.last_alarm_beep_at = nowIso;
+      dev.alarm_repeat_count = 1;
+      this.addTimelineEvent({
+        shipment_id: shipment.id,
+        event_type: 'TEMP_ALERT',
+        title: `Critical ${alertType === 'HIGH_TEMP_EXCURSION' ? 'High' : 'Low'} Temperature Excursion`,
+        detail: `${temperature?.toFixed(1)}°C recorded. Repeating 20s alarm activated until driver acknowledgment.`,
+        actor_name: dev.id,
+        created_at: nowIso,
+      });
+      this.onBroadcast('alarm:beep', {
+        alert_id: alert.id,
+        shipment_id: shipment.id,
+        device_id: dev.id,
+        repeat_count: 1,
+        temperature,
+      });
+    }
+
     this.onBroadcast('alert:created', alert);
+  }
+
+  /**
+   * Non-blocking 20-second repeating alarm scheduler.
+   * Runs every 2 seconds on the server and re-triggers any unacknowledged CRITICAL alert every 20s.
+   */
+  public processRepeatingAlarms() {
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const intervalMs = (this.db.settings.alarm_repeat_interval_seconds ?? 20) * 1000;
+    let updated = false;
+
+    for (const alert of this.db.alerts) {
+      if (alert.severity !== 'CRITICAL' || alert.acknowledged || alert.alarm_status !== 'ACTIVE') {
+        continue;
+      }
+
+      const lastMs = alert.last_triggered_at ? Date.parse(alert.last_triggered_at) : Date.parse(alert.created_at);
+      if (nowMs - lastMs >= intervalMs) {
+        alert.repeat_count = (alert.repeat_count ?? 1) + 1;
+        alert.last_triggered_at = nowIso;
+        updated = true;
+
+        const dev = this.getDevice(alert.device_id);
+        if (dev) {
+          dev.buzzer_active = this.db.settings.auto_alarm_on_critical;
+          dev.last_alarm_beep_at = nowIso;
+          dev.alarm_repeat_count = alert.repeat_count;
+          this.db.pending_commands[dev.id] = this.db.pending_commands[dev.id] || [];
+          this.db.pending_commands[dev.id].push('BUZZ_REPEAT');
+        }
+
+        this.onBroadcast('alarm:beep', {
+          alert_id: alert.id,
+          shipment_id: alert.shipment_id,
+          device_id: alert.device_id,
+          repeat_count: alert.repeat_count,
+          temperature: dev?.current_temperature ?? alert.temperature,
+        });
+      }
+    }
+
+    if (updated) {
+      this.persistSync();
+      this.broadcastFullSync();
+    }
   }
 
   public checkStaleDevices() {
@@ -666,9 +1721,15 @@ export class MediTempStore {
           dev.connection_status = 'DATA_STALE';
           dev.red_led_active = true;
           dev.green_led_active = false;
+          if (dev.last_gps && dev.last_gps.gps_status === 'LIVE') {
+            dev.last_gps = { ...dev.last_gps, gps_status: 'STALE' };
+          }
           changed = true;
 
-          const shipment = this.getActiveShipment();
+          const shipment =
+            this.db.shipments.find((s) => s.device_id === dev.id && (s.status === 'In Transit' || s.status === 'Alert')) ||
+            this.db.shipments.find((s) => s.device_id === dev.id) ||
+            this.getActiveShipment();
           const medicine = shipment ? this.getMedicine(shipment.medicine_id) : this.db.medicines[0];
           if (shipment && medicine) {
             const evalRes = evaluateTemperatureSafety({
@@ -680,7 +1741,7 @@ export class MediTempStore {
               deviceConnectionStatus: 'DATA_STALE',
               nowMs,
             });
-            this.maybeCreateAlert(shipment, medicine, dev.id, null, evalRes, new Date(nowMs).toISOString());
+            this.maybeCreateAlert(shipment, medicine, dev, null, evalRes, new Date(nowMs).toISOString());
           }
         }
       }
@@ -694,25 +1755,64 @@ export class MediTempStore {
 
   public runDemoTick() {
     if (this.db.settings.operation_mode !== 'DEMO') return;
-    const shipment = this.getActiveShipment();
-    if (!shipment) return;
-    const dev = this.getDevice(shipment.device_id) || this.db.devices[0];
+    const activeShipments = this.db.shipments.filter(
+      (s) => s.status === 'In Transit' || s.status === 'Alert'
+    );
+    const primaryShipment = this.getActiveShipment();
+    if (!primaryShipment) return;
+
+    const dev = this.getDevice(primaryShipment.device_id) || this.db.devices[0];
     if (!dev || dev.connection_status === 'OFFLINE') return;
 
     const scenario = this.db.settings.demo_scenario;
+    const nowMs = Date.now();
+    const gpsIntervalMs = (this.db.settings.gps_update_interval_seconds ?? 10) * 1000;
+    const shouldMoveGps =
+      Boolean(this.db.settings.gps_simulation_enabled) &&
+      nowMs - this.lastGpsSimTickMs >= gpsIntervalMs;
+
+    if (shouldMoveGps) {
+      this.lastGpsSimTickMs = nowMs;
+    }
+
+    // Advance secondary active shipments gently so the Authority Northeast India map shows multi-shipment telemetry
+    for (const shp of activeShipments) {
+      if (shp.id === primaryShipment.id) continue;
+      const sDev = this.getDevice(shp.device_id);
+      if (!sDev || sDev.connection_status === 'OFFLINE') continue;
+
+      const sMed = this.getMedicine(shp.medicine_id);
+      const currTemp = sDev.current_temperature ?? 5.0;
+      const drift = Number((currTemp + (Math.random() - 0.5) * 0.14).toFixed(1));
+      const nextGps = shouldMoveGps ? this.computeNextSimulatedGps(shp, sDev) : undefined;
+
+      this.ingestTelemetry({
+        deviceId: sDev.id,
+        shipmentId: shp.id,
+        temperature: drift,
+        sensorConnected: sDev.sensor_connected,
+        isSimulated: true,
+        wifiStatus: sDev.wifi_status,
+        gps: nextGps,
+      });
+      // Prevent unused lint on sMed
+      void sMed;
+    }
+
     if (scenario === 'SCENARIO_5_SENSOR_ERROR' || dev.connection_status === 'SENSOR_DISCONNECTED') {
-      // Keep last_seen fresh for heartbeat while reporting sensor disconnected
       this.ingestTelemetry({
         deviceId: dev.id,
+        shipmentId: primaryShipment.id,
         temperature: null,
         sensorConnected: false,
         isSimulated: true,
         wifiStatus: 'Simulated Link (Demo Mode)',
+        gps: shouldMoveGps && dev.gps_module_connected ? this.computeNextSimulatedGps(primaryShipment, dev) : undefined,
       });
       return;
     }
 
-    const medicine = this.getMedicine(shipment.medicine_id);
+    const medicine = this.getMedicine(primaryShipment.medicine_id);
     const baseTemp = dev.current_temperature ?? 5.0;
     let nextTemp = baseTemp;
 
@@ -720,8 +1820,7 @@ export class MediTempStore {
       const jitter = (Math.random() - 0.45) * 0.25;
       nextTemp = Number((baseTemp + jitter).toFixed(1));
     } else {
-      // Subtle realistic sensor micro-fluctuation (+/- 0.1°C) around current target
-      const micro = (Math.random() - 0.5) * 0.16;
+      const micro = (Math.random() - 0.5) * 0.14;
       nextTemp = Number((baseTemp + micro).toFixed(1));
       if (medicine && scenario === 'SCENARIO_1_NORMAL') {
         const mid = (medicine.min_temperature + medicine.max_temperature) / 2;
@@ -729,22 +1828,79 @@ export class MediTempStore {
       }
     }
 
+    const nextGps =
+      shouldMoveGps && dev.gps_module_connected && scenario !== 'SCENARIO_GPS_LOST'
+        ? this.computeNextSimulatedGps(primaryShipment, dev)
+        : undefined;
+
     this.ingestTelemetry({
       deviceId: dev.id,
+      shipmentId: primaryShipment.id,
       temperature: nextTemp,
       sensorConnected: true,
       isSimulated: true,
       wifiStatus: 'Simulated Link (Demo Mode)',
-      ipAddress: dev.ip_address || '192.168.1.142',
+      ipAddress: dev.ip_address || '10.42.8.142',
+      gps: nextGps,
     });
   }
 
-  public triggerDemoScenario(scenario: string) {
+  private computeNextSimulatedGps(
+    shipment: ShipmentRecord,
+    dev: DeviceRecord
+  ): {
+    latitude: number;
+    longitude: number;
+    accuracy_m: number;
+    speed_kmh: number;
+    heading: number;
+    gps_fix: boolean;
+    is_simulated: boolean;
+  } | null {
+    if (!dev.gps_module_connected) return null;
+
+    const origLat = shipment.origin_lat ?? 26.1445;
+    const origLng = shipment.origin_lng ?? 91.7362;
+    const destLat = shipment.destination_lat ?? 25.5788;
+    const destLng = shipment.destination_lng ?? 91.8933;
+
+    const currLat = dev.last_gps?.latitude ?? origLat;
+    const currLng = dev.last_gps?.longitude ?? origLng;
+
+    // Move 3% closer toward destination each GPS step, looping back near 94% if still active for demo continuity
+    const distToDest = Math.hypot(destLat - currLat, destLng - currLng);
+    let nextLat: number;
+    let nextLng: number;
+    if (distToDest < 0.025) {
+      nextLat = origLat + (destLat - origLat) * 0.2;
+      nextLng = origLng + (destLng - origLng) * 0.2;
+    } else {
+      const step = 0.045;
+      nextLat = currLat + (destLat - currLat) * step + (Math.random() - 0.5) * 0.002;
+      nextLng = currLng + (destLng - currLng) * step + (Math.random() - 0.5) * 0.002;
+    }
+
+    const angleRad = Math.atan2(destLng - currLng, destLat - currLat);
+    const heading = Math.round(((angleRad * 180) / Math.PI + 360) % 360);
+
+    return {
+      latitude: Number(nextLat.toFixed(6)),
+      longitude: Number(nextLng.toFixed(6)),
+      accuracy_m: Number((6 + Math.random() * 5).toFixed(1)),
+      speed_kmh: Number((28 + Math.random() * 14).toFixed(1)),
+      heading,
+      gps_fix: true,
+      is_simulated: true,
+    };
+  }
+
+  public triggerDemoScenario(scenario: string, targetShipmentId?: string) {
     this.db.settings.operation_mode = 'DEMO';
     this.db.settings.demo_scenario = scenario;
     this.db.settings.demo_auto_drift = false;
 
-    const shipment = this.getActiveShipment();
+    const shipment =
+      (targetShipmentId ? this.getShipment(targetShipmentId) : undefined) || this.getActiveShipment();
     const dev = (shipment ? this.getDevice(shipment.device_id) : null) || this.db.devices[0];
     const medicine = shipment ? this.getMedicine(shipment.medicine_id) : this.db.medicines[0];
 
@@ -755,17 +1911,23 @@ export class MediTempStore {
     switch (scenario) {
       case 'SCENARIO_1_NORMAL':
         dev.connection_status = 'ONLINE';
+        dev.gps_module_connected = true;
         this.ingestTelemetry({
           deviceId: dev.id,
+          shipmentId: shipment?.id,
           temperature: medicine.min_temperature === 2 && medicine.max_temperature === 8 ? 5.0 : mid,
           sensorConnected: true,
           isSimulated: true,
+          gps: dev.last_gps
+            ? { ...dev.last_gps, gps_fix: true, is_simulated: true }
+            : undefined,
         });
         break;
       case 'SCENARIO_2_WARNING':
         dev.connection_status = 'ONLINE';
         this.ingestTelemetry({
           deviceId: dev.id,
+          shipmentId: shipment?.id,
           temperature:
             medicine.max_temperature === 8
               ? 7.7
@@ -778,6 +1940,7 @@ export class MediTempStore {
         dev.connection_status = 'ONLINE';
         this.ingestTelemetry({
           deviceId: dev.id,
+          shipmentId: shipment?.id,
           temperature:
             medicine.max_temperature === 8 ? 9.5 : Number((medicine.max_temperature + 1.5).toFixed(1)),
           sensorConnected: true,
@@ -788,6 +1951,7 @@ export class MediTempStore {
         dev.connection_status = 'ONLINE';
         this.ingestTelemetry({
           deviceId: dev.id,
+          shipmentId: shipment?.id,
           temperature:
             medicine.min_temperature === 2 ? 0.5 : Number((medicine.min_temperature - 1.5).toFixed(1)),
           sensorConnected: true,
@@ -798,15 +1962,47 @@ export class MediTempStore {
         dev.connection_status = 'SENSOR_DISCONNECTED';
         this.ingestTelemetry({
           deviceId: dev.id,
+          shipmentId: shipment?.id,
           temperature: null,
           sensorConnected: false,
           isSimulated: true,
+        });
+        break;
+      case 'SCENARIO_GPS_LOST':
+        dev.gps_module_connected = false;
+        this.ingestTelemetry({
+          deviceId: dev.id,
+          shipmentId: shipment?.id,
+          temperature: dev.current_temperature ?? mid,
+          sensorConnected: dev.sensor_connected,
+          isSimulated: true,
+          gps: { gps_fix: false, is_simulated: true },
+        });
+        break;
+      case 'SCENARIO_GPS_RESTORE':
+        dev.gps_module_connected = true;
+        this.ingestTelemetry({
+          deviceId: dev.id,
+          shipmentId: shipment?.id,
+          temperature: dev.current_temperature ?? mid,
+          sensorConnected: dev.sensor_connected,
+          isSimulated: true,
+          gps: (shipment ? this.computeNextSimulatedGps(shipment, dev) : null) ?? {
+            latitude: shipment?.origin_lat ?? 26.1445,
+            longitude: shipment?.origin_lng ?? 91.7362,
+            accuracy_m: 8,
+            speed_kmh: 32,
+            heading: 145,
+            gps_fix: true,
+            is_simulated: true,
+          },
         });
         break;
       case 'RISE':
         dev.connection_status = 'ONLINE';
         this.ingestTelemetry({
           deviceId: dev.id,
+          shipmentId: shipment?.id,
           temperature: Number(((dev.current_temperature ?? mid) + 0.8).toFixed(1)),
           sensorConnected: true,
           isSimulated: true,
@@ -816,6 +2012,7 @@ export class MediTempStore {
         dev.connection_status = 'ONLINE';
         this.ingestTelemetry({
           deviceId: dev.id,
+          shipmentId: shipment?.id,
           temperature: Number(((dev.current_temperature ?? mid) - 0.8).toFixed(1)),
           sensorConnected: true,
           isSimulated: true,
@@ -826,19 +2023,89 @@ export class MediTempStore {
     }
   }
 
-  public setDemoTemperature(temperature: number) {
+  public setDemoTemperature(temperature: number, targetShipmentId?: string) {
     this.db.settings.operation_mode = 'DEMO';
     this.db.settings.demo_scenario = 'CUSTOM_SLIDER';
-    const shipment = this.getActiveShipment();
+    const shipment =
+      (targetShipmentId ? this.getShipment(targetShipmentId) : undefined) || this.getActiveShipment();
     const dev = (shipment ? this.getDevice(shipment.device_id) : null) || this.db.devices[0];
     if (!dev) return;
     dev.connection_status = 'ONLINE';
     this.ingestTelemetry({
       deviceId: dev.id,
+      shipmentId: shipment?.id,
       temperature: Number(temperature.toFixed(1)),
       sensorConnected: true,
       isSimulated: true,
     });
+  }
+
+  public syncOfflineBatch(params: {
+    deviceId: string;
+    shipmentId?: string;
+    readings?: Array<{
+      temperature: number | null;
+      sensor_connected?: boolean;
+      recorded_at: string;
+      gps?: {
+        latitude: number;
+        longitude: number;
+        accuracy_m?: number;
+        speed_kmh?: number;
+        heading?: number | null;
+        gps_fix?: boolean;
+      };
+    }>;
+    acknowledgments?: Array<{
+      alert_id: string;
+      acknowledged_by: string;
+      acknowledged_driver_id?: string;
+      acknowledged_at: string;
+      temperature_at_ack?: number | null;
+    }>;
+  }) {
+    const dev = this.getDevice(params.deviceId);
+    if (!dev) throw new Error('Unknown device');
+
+    let syncedReadings = 0;
+    let syncedAcks = 0;
+
+    if (Array.isArray(params.readings)) {
+      const sorted = [...params.readings].sort(
+        (a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at)
+      );
+      for (const item of sorted) {
+        this.ingestTelemetry({
+          deviceId: dev.id,
+          shipmentId: params.shipmentId,
+          temperature: item.temperature,
+          sensorConnected: item.sensor_connected !== false,
+          isSimulated: false,
+          timestamp: item.recorded_at,
+          gps: item.gps,
+          offlineQueued: true,
+        });
+        syncedReadings += 1;
+      }
+    }
+
+    if (Array.isArray(params.acknowledgments)) {
+      for (const ack of params.acknowledgments) {
+        const res = this.acknowledgeAlert(
+          ack.alert_id,
+          ack.acknowledged_by,
+          ack.acknowledged_driver_id,
+          ack.acknowledged_at,
+          ack.temperature_at_ack
+        );
+        if (res) syncedAcks += 1;
+      }
+    }
+
+    dev.offline_queue_count = 0;
+    this.persistSync();
+    this.broadcastFullSync();
+    return { syncedReadings, syncedAcks };
   }
 
   public addMedicine(input: Omit<MedicineProfile, 'id' | 'created_at'>): MedicineProfile {
@@ -873,16 +2140,63 @@ export class MediTempStore {
     return { ok: true };
   }
 
-  public createShipment(input: Omit<ShipmentRecord, 'id' | 'created_at'>): ShipmentRecord {
+  public createShipment(
+    input: Omit<ShipmentRecord, 'id' | 'created_at'> & { start_immediately?: boolean },
+    actorName = 'Authority Dispatcher'
+  ): ShipmentRecord {
+    const originHub = findHubByName(input.origin);
+    const destHub = findHubByName(input.destination);
+
+    const originLat = input.origin_lat ?? originHub?.lat ?? 26.1445;
+    const originLng = input.origin_lng ?? originHub?.lng ?? 91.7362;
+    const destLat = input.destination_lat ?? destHub?.lat ?? 25.5788;
+    const destLng = input.destination_lng ?? destHub?.lng ?? 91.8933;
+
+    const matchedDriver =
+      (input.driver_id ? this.db.users.find((u) => u.id === input.driver_id) : undefined) ||
+      this.db.users.find((u) => u.name.toLowerCase() === input.driver_name.toLowerCase() && u.role === 'driver');
+
+    const { start_immediately: _unused, ...cleanInput } = input;
+    void _unused;
+
     const shipment: ShipmentRecord = {
-      ...input,
+      ...cleanInput,
       id: `shp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      organization_id: input.organization_id || this.db.organizations[0]?.id || 'org-ne-pharma-01',
+      driver_id: matchedDriver?.id || input.driver_id,
+      driver_phone: input.driver_phone || matchedDriver?.phone || '+91 98640 00000',
+      origin_state: input.origin_state || originHub?.state || 'Assam',
+      origin_district: input.origin_district || originHub?.district || 'Kamrup Metropolitan',
+      origin_city: input.origin_city || originHub?.city || input.origin,
+      destination_state: input.destination_state || destHub?.state || 'Meghalaya',
+      destination_district: input.destination_district || destHub?.district || 'East Khasi Hills',
+      destination_city: input.destination_city || destHub?.city || input.destination,
+      origin_lat: originLat,
+      origin_lng: originLng,
+      destination_lat: destLat,
+      destination_lng: destLng,
+      route_corridor: input.route_corridor || `${input.origin} → ${input.destination}`,
+      terrain_type: input.terrain_type || 'Mountainous',
+      progress_percent: input.status === 'In Transit' ? 5 : 0,
+      estimated_distance_km: input.estimated_distance_km || haversineKm(originLat, originLng, destLat, destLng),
+      gps_update_interval_seconds: input.gps_update_interval_seconds || 10,
+      units_count: input.units_count || 1000,
       created_at: new Date().toISOString(),
     };
+
     this.db.shipments.unshift(shipment);
     if (shipment.status === 'In Transit') {
       this.db.active_shipment_id = shipment.id;
     }
+
+    this.addTimelineEvent({
+      shipment_id: shipment.id,
+      event_type: 'CREATED',
+      title: `Shipment ${shipment.shipment_code} Scheduled`,
+      detail: `${shipment.origin} → ${shipment.destination} (${shipment.driver_name} · ${shipment.vehicle_id})`,
+      actor_name: actorName,
+    });
+
     this.persistSync();
     this.broadcastFullSync();
     return shipment;
@@ -906,26 +2220,64 @@ export class MediTempStore {
     return shp;
   }
 
-  public startShipment(id: string): ShipmentRecord | null {
+  public startShipment(id: string, actorName = 'Driver'): ShipmentRecord | null {
     const shp = this.db.shipments.find((s) => s.id === id);
     if (!shp) return null;
+    const nowIso = new Date().toISOString();
     shp.status = 'In Transit';
-    shp.start_time = shp.start_time || new Date().toISOString();
+    shp.start_time = shp.start_time || nowIso;
     shp.end_time = null;
+    shp.progress_percent = Math.max(shp.progress_percent ?? 0, 5);
     this.db.active_shipment_id = shp.id;
+
+    // Seed initial GPS coordinate at origin if device has no recent fix
+    const dev = this.getDevice(shp.device_id);
+    if (dev && shp.origin_lat && shp.origin_lng) {
+      dev.connection_status = 'ONLINE';
+      dev.last_seen = nowIso;
+      if (dev.gps_module_connected !== false) {
+        dev.gps_module_connected = true;
+        dev.last_gps = {
+          latitude: shp.origin_lat,
+          longitude: shp.origin_lng,
+          accuracy_m: 8,
+          speed_kmh: 18,
+          heading: 120,
+          gps_fix: true,
+          gps_status: 'LIVE',
+          is_simulated: this.db.settings.operation_mode === 'DEMO',
+          recorded_at: nowIso,
+        };
+        this.recordGpsPoint(shp, dev.id, dev.last_gps);
+      }
+    }
+
+    this.addTimelineEvent({
+      shipment_id: shp.id,
+      event_type: 'STARTED',
+      title: 'Transit Started',
+      detail: `Departed ${shp.origin} toward ${shp.destination}.`,
+      actor_name: actorName,
+      created_at: nowIso,
+    });
+
     this.persistSync();
     this.broadcastFullSync();
     return shp;
   }
 
-  public endShipment(id: string, finalStatus: 'Delivered' | 'Completed' = 'Completed'): ShipmentRecord | null {
+  public endShipment(
+    id: string,
+    finalStatus: 'Delivered' | 'Completed' = 'Delivered',
+    actorName = 'Driver'
+  ): ShipmentRecord | null {
     const shp = this.db.shipments.find((s) => s.id === id);
     if (!shp) return null;
     const nowIso = new Date().toISOString();
     shp.status = finalStatus;
     shp.end_time = nowIso;
+    shp.progress_percent = 100;
 
-    // Close any open excursion for this shipment
     for (const exc of this.db.excursions) {
       if (exc.shipment_id === shp.id && exc.end_time === null) {
         exc.end_time = nowIso;
@@ -936,33 +2288,133 @@ export class MediTempStore {
       }
     }
 
+    const dev = this.getDevice(shp.device_id);
+    if (dev) {
+      const otherActiveUnack = this.db.alerts.some((a) => {
+        if (a.device_id !== dev.id || a.severity !== 'CRITICAL' || a.acknowledged || a.alarm_status !== 'ACTIVE') {
+          return false;
+        }
+        const linkedShp = this.db.shipments.find((s) => s.id === a.shipment_id);
+        return Boolean(linkedShp && linkedShp.id !== shp.id && (linkedShp.status === 'In Transit' || linkedShp.status === 'Alert'));
+      });
+      if (!otherActiveUnack) {
+        dev.buzzer_active = false;
+      }
+    }
+
+    this.addTimelineEvent({
+      shipment_id: shp.id,
+      event_type: 'DELIVERED',
+      title: `Shipment Marked ${finalStatus}`,
+      detail: `Arrived at ${shp.destination}. Cold-chain log sealed.`,
+      actor_name: actorName,
+      created_at: nowIso,
+    });
+
     this.persistSync();
     this.broadcastFullSync();
     return shp;
   }
 
-  public acknowledgeAlert(id: string, by: string = 'Operator'): AlertRecord | null {
+  public acknowledgeAlert(
+    id: string,
+    by: string = 'Driver',
+    driverId?: string | null,
+    ackAtIso?: string,
+    tempAtAck?: number | null
+  ): AlertRecord | null {
     const alert = this.db.alerts.find((a) => a.id === id);
     if (!alert) return null;
-    alert.acknowledged = true;
-    alert.acknowledged_by = by;
-    alert.acknowledged_at = new Date().toISOString();
 
-    // Silence buzzer on associated device when operator acknowledges
+    const nowIso = ackAtIso || new Date().toISOString();
     const dev = this.getDevice(alert.device_id);
+    const ackTemp = tempAtAck !== undefined ? tempAtAck : dev?.current_temperature ?? alert.temperature;
+
+    alert.acknowledged = true;
+    alert.alarm_status = 'ACKNOWLEDGED';
+    alert.acknowledged_by = by;
+    alert.acknowledged_driver_id = driverId ?? null;
+    alert.acknowledged_at = nowIso;
+    alert.temperature_at_ack = ackTemp;
+
     if (dev) {
       dev.buzzer_active = false;
+      dev.active_alarm_event_id = null;
       this.db.pending_commands[dev.id] = this.db.pending_commands[dev.id] || [];
       this.db.pending_commands[dev.id].push('SILENCE_BUZZER');
     }
+
+    this.addTimelineEvent({
+      shipment_id: alert.shipment_id,
+      event_type: 'ALARM_ACK',
+      title: 'Driver Acknowledged Temperature Alarm',
+      detail: `Acknowledged by ${by} at ${ackTemp !== null && ackTemp !== undefined ? `${ackTemp.toFixed(1)}°C` : 'N/A'}. Repeating buzzer stopped; excursion monitoring continues.`,
+      actor_name: by,
+      created_at: nowIso,
+    });
+
+    this.onBroadcast('alarm:acknowledged', {
+      alert_id: alert.id,
+      shipment_id: alert.shipment_id,
+      acknowledged_by: by,
+      acknowledged_at: nowIso,
+      temperature_at_ack: ackTemp,
+    });
 
     this.persistSync();
     this.broadcastFullSync();
     return alert;
   }
 
+  public reportDriverIssue(params: {
+    shipmentId: string;
+    driverId: string;
+    driverName: string;
+    category: DriverIssueReport['category'];
+    message: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  }): DriverIssueReport {
+    const nowIso = new Date().toISOString();
+    const issue: DriverIssueReport = {
+      id: `iss-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      shipment_id: params.shipmentId,
+      driver_id: params.driverId,
+      driver_name: params.driverName,
+      category: params.category,
+      message: params.message.trim().slice(0, 500),
+      latitude: params.latitude ?? null,
+      longitude: params.longitude ?? null,
+      status: 'OPEN',
+      created_at: nowIso,
+    };
+
+    this.db.driver_issues.unshift(issue);
+    this.addTimelineEvent({
+      shipment_id: params.shipmentId,
+      event_type: 'ISSUE_REPORTED',
+      title: `Driver Reported ${params.category.replaceAll('_', ' ')}`,
+      detail: issue.message,
+      actor_name: params.driverName,
+      created_at: nowIso,
+    });
+
+    this.onBroadcast('issue:created', issue);
+    this.persistSync();
+    this.broadcastFullSync();
+    return issue;
+  }
+
+  public resolveDriverIssue(issueId: string): DriverIssueReport | null {
+    const issue = this.db.driver_issues.find((i) => i.id === issueId);
+    if (!issue) return null;
+    issue.status = 'RESOLVED';
+    this.persistSync();
+    this.broadcastFullSync();
+    return issue;
+  }
+
   public clearResolvedAlerts(): number {
-    // Never silently clear unacknowledged or critical excursion history; only clear acknowledged WARNING/ERROR alerts
     const before = this.db.alerts.length;
     this.db.alerts = this.db.alerts.filter(
       (a) => !a.acknowledged || a.severity === 'CRITICAL'
@@ -1004,6 +2456,9 @@ export class MediTempStore {
       case 'TEST_BUZZER':
         dev.buzzer_active = !dev.buzzer_active;
         break;
+      case 'SILENCE_BUZZER':
+        dev.buzzer_active = false;
+        break;
       case 'TEST_RED_LED':
         dev.red_led_active = !dev.red_led_active;
         break;
@@ -1014,6 +2469,16 @@ export class MediTempStore {
         if (dev.connection_status !== 'OFFLINE') {
           dev.sensor_connected = true;
           dev.last_seen = nowIso;
+        }
+        break;
+      case 'TOGGLE_GPS':
+        dev.gps_module_connected = !dev.gps_module_connected;
+        if (dev.last_gps) {
+          dev.last_gps = {
+            ...dev.last_gps,
+            gps_fix: Boolean(dev.gps_module_connected),
+            gps_status: dev.gps_module_connected ? 'LIVE' : 'UNAVAILABLE',
+          };
         }
         break;
       case 'REFRESH':
@@ -1044,7 +2509,6 @@ export class MediTempStore {
     this.db.settings = { ...this.db.settings, ...patch };
     if (patch.operation_mode === 'LIVE_IOT') {
       this.db.settings.demo_auto_drift = false;
-      // In Live IoT mode, set demo simulated link to awaiting real ESP32 packets if never seen from real hardware
       for (const dev of this.db.devices) {
         if (dev.wifi_status.includes('Simulated')) {
           dev.wifi_status = 'Awaiting ESP32 Wi-Fi HTTP POST';
@@ -1065,6 +2529,6 @@ export class MediTempStore {
   }
 
   public broadcastFullSync() {
-    this.onBroadcast('state:sync', this.getPublicState());
+    this.onBroadcast('state:sync');
   }
 }

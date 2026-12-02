@@ -3,13 +3,18 @@ import { toast } from 'sonner';
 import {
   AlertRecord,
   DeviceRecord,
+  DriverIssueReport,
   ExcursionRecord,
   ExcursionSummary,
+  GpsTrailPoint,
   MedicineProfile,
+  OrganizationRecord,
   SafetyEvaluation,
   ShipmentRecord,
+  ShipmentTimelineEvent,
   SystemSettings,
   TemperatureReading,
+  UserRole,
   computeExcursionSummary,
   evaluateTemperatureSafety,
 } from '@/shared/safety';
@@ -22,28 +27,62 @@ export interface UserSession {
   id: string;
   name: string;
   email: string;
-  role: 'driver' | 'dispatcher' | 'admin' | 'qa_auditor';
+  role: UserRole;
+  phone?: string;
+  assigned_state?: string;
+  organization_id?: string;
+  has_password?: boolean;
+}
+
+export interface AuthCatalog {
+  organization?: OrganizationRecord;
+  operation_mode: 'DEMO' | 'LIVE_IOT';
+  admin_claimed: boolean;
+  accounts: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: UserRole;
+    phone: string;
+    assigned_state?: string;
+    has_password: boolean;
+  }>;
+}
+
+export interface OfflineQueueItem {
+  id: string;
+  kind: 'ACK' | 'ISSUE';
+  payload: Record<string, unknown>;
+  created_at: string;
 }
 
 export interface AppStatePayload {
+  organizations?: OrganizationRecord[];
   users: UserSession[];
   medicines: MedicineProfile[];
   devices: ClientDeviceRecord[];
   shipments: ShipmentRecord[];
   readings: TemperatureReading[];
+  gps_trails?: GpsTrailPoint[];
   alerts: AlertRecord[];
   excursions: ExcursionRecord[];
+  driver_issues?: DriverIssueReport[];
+  timeline?: ShipmentTimelineEvent[];
   settings: SystemSettings;
   active_shipment_id: string;
 }
 
 interface MediTempContextValue {
   state: AppStatePayload | null;
+  authCatalog: AuthCatalog | null;
+  authToken: string | null;
+  currentUser: UserSession | null;
   loading: boolean;
   wsConnected: boolean;
+  isOnline: boolean;
+  networkSimulatedOffline: boolean;
+  offlineQueue: OfflineQueueItem[];
   nowMs: number;
-  currentUser: UserSession;
-  setCurrentUserRole: (userId: string) => void;
   activeShipment: ShipmentRecord | null;
   activeMedicine: MedicineProfile | null;
   activeDevice: ClientDeviceRecord | null;
@@ -53,9 +92,17 @@ interface MediTempContextValue {
   unacknowledgedCount: number;
   evaluation: SafetyEvaluation;
   excursionSummary: ExcursionSummary;
-  // Actions
-  triggerScenario: (scenario: string) => Promise<void>;
-  setDemoTemperature: (temp: number) => Promise<void>;
+  // Auth
+  loginWithPassword: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  claimAdminPassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => void;
+  refreshCatalog: () => Promise<void>;
+  // Offline & Network
+  toggleSimulatedOffline: (offline: boolean) => void;
+  syncOfflineNow: () => Promise<void>;
+  // Existing & Enhanced Actions
+  triggerScenario: (scenario: string, shipmentId?: string) => Promise<void>;
+  setDemoTemperature: (temp: number, shipmentId?: string) => Promise<void>;
   createMedicine: (data: Omit<MedicineProfile, 'id' | 'created_at'>) => Promise<boolean>;
   updateMedicine: (id: string, patch: Partial<MedicineProfile>) => Promise<boolean>;
   deleteMedicine: (id: string) => Promise<{ ok: boolean; error?: string }>;
@@ -66,10 +113,27 @@ interface MediTempContextValue {
   endShipment: (id: string, status?: 'Delivered' | 'Completed') => Promise<void>;
   acknowledgeAlert: (id: string) => Promise<void>;
   clearResolvedAlerts: () => Promise<void>;
-  sendDeviceCommand: (deviceId: string, command: string) => Promise<void>;
+  reportIssue: (params: {
+    shipmentId: string;
+    category: DriverIssueReport['category'];
+    message: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  }) => Promise<boolean>;
+  resolveIssue: (issueId: string) => Promise<void>;
+  createUser: (data: {
+    name: string;
+    email: string;
+    role: UserRole;
+    phone: string;
+    assigned_state: string;
+    password?: string;
+  }) => Promise<boolean>;
+  setUserPassword: (userId: string, password: string) => Promise<boolean>;
+  sendDeviceCommand: (deviceId: string, command: string) => Promise<boolean>;
   rotateDeviceToken: (deviceId: string) => Promise<string | null>;
   updateDevice: (deviceId: string, patch: Partial<DeviceRecord>) => Promise<void>;
-  updateSettings: (patch: Partial<SystemSettings>) => Promise<void>;
+  updateSettings: (patch: Partial<SystemSettings>) => Promise<boolean>;
 }
 
 const MediTempContext = createContext<MediTempContextValue | null>(null);
@@ -83,61 +147,132 @@ function playAlertTone(severity: 'WARNING' | 'CRITICAL' | 'ERROR') {
     const gain = ctx.createGain();
     osc.type = severity === 'CRITICAL' ? 'sawtooth' : 'sine';
     osc.frequency.setValueAtTime(severity === 'CRITICAL' ? 880 : 587, ctx.currentTime);
-    gain.gain.setValueAtTime(0.06, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.32);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.42);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.34);
+    osc.stop(ctx.currentTime + 0.44);
   } catch {
     // Ignore audio context autoplay restrictions
   }
 }
 
+function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  return Array.from(new Map(items.map((item) => [item.id, item])).values());
+}
+
 export function MediTempProvider({ children }: { children: React.ReactNode }) {
+  const [authCatalog, setAuthCatalog] = useState<AuthCatalog | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
   const [state, setState] = useState<AppStatePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);
+  const [browserOnline, setBrowserOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [networkSimulatedOffline, setNetworkSimulatedOffline] = useState(false);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueueItem[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [selectedUserId, setSelectedUserId] = useState<string>('usr-driver-01');
+
   const seenAlertIds = useRef<Set<string>>(new Set());
   const soundEnabledRef = useRef(true);
+  const authTokenRef = useRef<string | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const lastLocalOfflineBeepRef = useRef<number>(0);
+
+  const isOnline = browserOnline && !networkSimulatedOffline;
+
+  useEffect(() => {
+    authTokenRef.current = authToken;
+  }, [authToken]);
 
   useEffect(() => {
     soundEnabledRef.current = state?.settings.sound_alerts_enabled ?? true;
   }, [state?.settings.sound_alerts_enabled]);
 
-  // 1-second clock for continuous excursion duration timers & stale-data detection
+  // Browser online/offline listeners
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Initial state hydration
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/api/state')
-      .then((res) => res.json())
-      .then((data: AppStatePayload) => {
-        if (cancelled) return;
-        for (const a of data.alerts) {
-          seenAlertIds.current.add(a.id);
-        }
-        setState(data);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const onOnline = () => setBrowserOnline(true);
+    const onOffline = () => setBrowserOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     return () => {
-      cancelled = true;
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
     };
   }, []);
 
-  // Real-time WebSocket stream
+  // 1-second clock for continuous excursion duration timers, 20s alarm countdown, & offline local alarm
   useEffect(() => {
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+
+      // Local offline repeating 20s buzzer safety fallback when internet is disconnected
+      if (!isOnline && state && soundEnabledRef.current) {
+        const unackCrit = state.alerts.find(
+          (a) => a.severity === 'CRITICAL' && !a.acknowledged && a.alarm_status === 'ACTIVE'
+        );
+        if (unackCrit && now - lastLocalOfflineBeepRef.current >= 20_000) {
+          lastLocalOfflineBeepRef.current = now;
+          playAlertTone('CRITICAL');
+        }
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isOnline, state]);
+
+  const refreshCatalog = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/catalog');
+      if (res.ok) {
+        const data = (await res.json()) as AuthCatalog;
+        setAuthCatalog({
+          ...data,
+          accounts: dedupeById(data.accounts ?? []),
+        });
+      }
+    } catch {
+      // Offline or startup
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshCatalog();
+  }, [refreshCatalog]);
+
+  const fetchScopedState = useCallback(async (token: string) => {
+    const res = await fetch('/api/state', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        setAuthToken(null);
+        setCurrentUser(null);
+        setState(null);
+      }
+      return;
+    }
+    const data = (await res.json()) as AppStatePayload;
+    for (const a of data.alerts) {
+      seenAlertIds.current.add(a.id);
+    }
+    setState({ ...data, users: dedupeById(data.users ?? []) });
+  }, []);
+
+  // Real-time WebSocket stream with session authentication
+  useEffect(() => {
+    if (!authToken || networkSimulatedOffline) {
+      wsRef.current?.close();
+      wsRef.current = null;
+      setWsConnected(false);
+      return;
+    }
+
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let closedByUnmount = false;
@@ -145,9 +280,13 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     const connect = () => {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      wsRef.current = ws;
 
       ws.onopen = () => {
         setWsConnected(true);
+        if (authTokenRef.current) {
+          ws?.send(JSON.stringify({ event: 'auth', token: authTokenRef.current }));
+        }
       };
 
       ws.onmessage = (event) => {
@@ -160,8 +299,7 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
                 seenAlertIds.current.add(a.id);
               }
             }
-            setState(nextState);
-            setLoading(false);
+            setState({ ...nextState, users: dedupeById(nextState.users ?? []) });
           } else if (msg.event === 'alert:created') {
             const alert = msg.payload as AlertRecord;
             if (!seenAlertIds.current.has(alert.id)) {
@@ -180,22 +318,51 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
                   duration: 6000,
                 });
               } else {
-                toast.warning(`Approaching Limit: ${alert.temperature !== null ? `${alert.temperature.toFixed(1)}°C` : ''}`, {
-                  description: alert.driver_guidance,
+                toast.warning(`Warning: ${alert.alert_type.replaceAll('_', ' ')}`, {
+                  description: alert.message,
                   duration: 5000,
                 });
               }
             }
+          } else if (msg.event === 'alarm:beep') {
+            const beep = msg.payload as { repeat_count: number; temperature?: number | null };
+            if (soundEnabledRef.current) {
+              playAlertTone('CRITICAL');
+            }
+            if (beep.repeat_count > 1) {
+              toast.error(`Alarm Repeat #${beep.repeat_count} (Unacknowledged)`, {
+                description: `20s repeating alarm active${beep.temperature !== null && beep.temperature !== undefined ? ` at ${beep.temperature.toFixed(1)}°C` : ''}. Driver acknowledgment required.`,
+                duration: 4500,
+              });
+            }
+          } else if (msg.event === 'alarm:acknowledged') {
+            const ack = msg.payload as { acknowledged_by: string; temperature_at_ack?: number | null };
+            toast.success(`Alarm Acknowledged by ${ack.acknowledged_by}`, {
+              description:
+                ack.temperature_at_ack !== null && ack.temperature_at_ack !== undefined
+                  ? `Recorded at ${ack.temperature_at_ack.toFixed(1)}°C. Buzzer silenced.`
+                  : 'Repeating buzzer silenced.',
+            });
+          } else if (msg.event === 'issue:created') {
+            const issue = msg.payload as DriverIssueReport;
+            toast.warning(`Field Report from ${issue.driver_name}`, {
+              description: `${issue.category.replaceAll('_', ' ')}: ${issue.message}`,
+            });
+          } else if (msg.event === 'auth:invalid') {
+            setAuthToken(null);
+            setCurrentUser(null);
+            setState(null);
+            refreshCatalog();
           }
         } catch {
-          // Ignore malformed ws messages
+          // Ignore malformed ws frames
         }
       };
 
       ws.onclose = () => {
         setWsConnected(false);
-        if (!closedByUnmount) {
-          reconnectTimer = setTimeout(connect, 2000);
+        if (!closedByUnmount && authTokenRef.current) {
+          reconnectTimer = setTimeout(connect, 2500);
         }
       };
 
@@ -211,20 +378,130 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, []);
+  }, [authToken, networkSimulatedOffline]);
 
-  const currentUser = useMemo<UserSession>(() => {
-    const found = state?.users.find((u) => u.id === selectedUserId);
-    return (
-      found ||
-      state?.users[0] || {
-        id: 'usr-driver-01',
-        name: 'Marcus Vance',
-        email: 'm.vance@meditemp.local',
-        role: 'driver',
+  const apiCall = useCallback(
+    async (url: string, options?: RequestInit) => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(options?.headers as Record<string, string> | undefined),
+      };
+      if (authTokenRef.current) {
+        headers.Authorization = `Bearer ${authTokenRef.current}`;
       }
-    );
-  }, [state?.users, selectedUserId]);
+      const res = await fetch(url, { ...options, headers });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        setAuthToken(null);
+        setCurrentUser(null);
+        setState(null);
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Request failed');
+      }
+      return data;
+    },
+    []
+  );
+
+  // Automatic flush of offline queue when connectivity returns
+  const syncOfflineNow = useCallback(async () => {
+    if (!isOnline || !authTokenRef.current || offlineQueue.length === 0) return;
+
+    const acknowledgments = offlineQueue
+      .filter((item) => item.kind === 'ACK')
+      .map((item) => item.payload);
+    const issues = offlineQueue
+      .filter((item) => item.kind === 'ISSUE')
+      .map((item) => item.payload);
+
+    try {
+      const res = (await apiCall('/api/offline/sync', {
+        method: 'POST',
+        body: JSON.stringify({ acknowledgments, issues }),
+      })) as { syncedAcks: number; syncedIssues: number };
+
+      setOfflineQueue([]);
+      await fetchScopedState(authTokenRef.current);
+      toast.success(
+        `Offline queue synchronized (${res.syncedAcks} acks, ${res.syncedIssues} reports)`
+      );
+    } catch {
+      // Retain queue until network stabilizes
+    }
+  }, [apiCall, fetchScopedState, isOnline, offlineQueue]);
+
+  useEffect(() => {
+    if (isOnline && offlineQueue.length > 0 && authToken) {
+      syncOfflineNow();
+    }
+  }, [isOnline, offlineQueue.length, authToken, syncOfflineNow]);
+
+  const loginWithPassword = useCallback(
+    async (email: string, password: string) => {
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Sign-in failed' };
+        }
+        setAuthToken(data.token);
+        setCurrentUser(data.user);
+        await fetchScopedState(data.token);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error while signing in' };
+      }
+    },
+    [fetchScopedState]
+  );
+
+  const claimAdminPassword = useCallback(
+    async (password: string) => {
+      try {
+        const res = await fetch('/api/auth/claim-admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Failed to set admin passcode' };
+        }
+        setAuthToken(data.token);
+        setCurrentUser(data.user);
+        await refreshCatalog();
+        await fetchScopedState(data.token);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error during admin setup' };
+      }
+    },
+    [fetchScopedState, refreshCatalog]
+  );
+
+  const logout = useCallback(() => {
+    wsRef.current?.close();
+    setAuthToken(null);
+    setCurrentUser(null);
+    setState(null);
+    setOfflineQueue([]);
+    setNetworkSimulatedOffline(false);
+    refreshCatalog();
+  }, [refreshCatalog]);
+
+  const toggleSimulatedOffline = useCallback((offline: boolean) => {
+    setNetworkSimulatedOffline(offline);
+    if (offline) {
+      toast.warning('Weak Network / Offline Simulation Enabled', {
+        description: 'Local monitoring & 20s buzzer continue; acknowledgments and issues will queue until back online.',
+      });
+    }
+  }, []);
 
   const activeShipment = useMemo(() => {
     if (!state) return null;
@@ -281,59 +558,76 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     return computeExcursionSummary(activeExcursions, activeReadings, nowMs);
   }, [activeExcursions, activeReadings, nowMs]);
 
-  const apiCall = useCallback(async (url: string, options?: RequestInit) => {
-    const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json' },
-      ...options,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Request failed');
-    }
-    return data;
-  }, []);
+  const triggerScenario = useCallback(
+    async (scenario: string, shipmentId?: string) => {
+      try {
+        await apiCall('/api/demo/scenario', {
+          method: 'POST',
+          body: JSON.stringify({ scenario, shipment_id: shipmentId }),
+        });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to run simulation scenario');
+      }
+    },
+    [apiCall]
+  );
 
-  const triggerScenario = useCallback(async (scenario: string) => {
-    await apiCall('/api/demo/scenario', { method: 'POST', body: JSON.stringify({ scenario }) });
-  }, [apiCall]);
+  const setDemoTemperature = useCallback(
+    async (temperature: number, shipmentId?: string) => {
+      try {
+        await apiCall('/api/demo/slider', {
+          method: 'POST',
+          body: JSON.stringify({ temperature, shipment_id: shipmentId }),
+        });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to adjust simulated temperature');
+      }
+    },
+    [apiCall]
+  );
 
-  const setDemoTemperature = useCallback(async (temperature: number) => {
-    await apiCall('/api/demo/slider', { method: 'POST', body: JSON.stringify({ temperature }) });
-  }, [apiCall]);
+  const createMedicine = useCallback(
+    async (data: Omit<MedicineProfile, 'id' | 'created_at'>) => {
+      try {
+        await apiCall('/api/medicines', { method: 'POST', body: JSON.stringify(data) });
+        toast.success('Medicine profile created');
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to create medicine');
+        return false;
+      }
+    },
+    [apiCall]
+  );
 
-  const createMedicine = useCallback(async (data: Omit<MedicineProfile, 'id' | 'created_at'>) => {
-    try {
-      await apiCall('/api/medicines', { method: 'POST', body: JSON.stringify(data) });
-      toast.success('Medicine profile created');
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create medicine');
-      return false;
-    }
-  }, [apiCall]);
+  const updateMedicine = useCallback(
+    async (id: string, patch: Partial<MedicineProfile>) => {
+      try {
+        await apiCall(`/api/medicines/${id}`, { method: 'PUT', body: JSON.stringify(patch) });
+        toast.success('Medicine profile updated');
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to update medicine');
+        return false;
+      }
+    },
+    [apiCall]
+  );
 
-  const updateMedicine = useCallback(async (id: string, patch: Partial<MedicineProfile>) => {
-    try {
-      await apiCall(`/api/medicines/${id}`, { method: 'PUT', body: JSON.stringify(patch) });
-      toast.success('Medicine profile updated');
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update medicine');
-      return false;
-    }
-  }, [apiCall]);
-
-  const deleteMedicine = useCallback(async (id: string) => {
-    try {
-      await apiCall(`/api/medicines/${id}`, { method: 'DELETE' });
-      toast.success('Medicine profile deleted');
-      return { ok: true };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Cannot delete profile';
-      toast.error(msg);
-      return { ok: false, error: msg };
-    }
-  }, [apiCall]);
+  const deleteMedicine = useCallback(
+    async (id: string) => {
+      try {
+        await apiCall(`/api/medicines/${id}`, { method: 'DELETE' });
+        toast.success('Medicine profile deleted');
+        return { ok: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Cannot delete profile';
+        toast.error(msg);
+        return { ok: false, error: msg };
+      }
+    },
+    [apiCall]
+  );
 
   const createShipment = useCallback(
     async (data: Omit<ShipmentRecord, 'id' | 'created_at'> & { start_immediately?: boolean }) => {
@@ -349,76 +643,279 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     [apiCall]
   );
 
-  const updateShipment = useCallback(async (id: string, patch: Partial<ShipmentRecord>) => {
+  const updateShipment = useCallback(
+    async (id: string, patch: Partial<ShipmentRecord>) => {
+      try {
+        await apiCall(`/api/shipments/${id}`, { method: 'PUT', body: JSON.stringify(patch) });
+        toast.success('Shipment updated');
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to update shipment');
+        return false;
+      }
+    },
+    [apiCall]
+  );
+
+  const activateShipment = useCallback(
+    async (id: string) => {
+      try {
+        await apiCall(`/api/shipments/${id}/activate`, { method: 'POST' });
+        toast.success('Active monitoring switched to selected shipment');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to activate shipment');
+      }
+    },
+    [apiCall]
+  );
+
+  const startShipment = useCallback(
+    async (id: string) => {
+      try {
+        await apiCall(`/api/shipments/${id}/start`, { method: 'POST' });
+        toast.success('Shipment transit started');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to start shipment');
+      }
+    },
+    [apiCall]
+  );
+
+  const endShipment = useCallback(
+    async (id: string, status: 'Delivered' | 'Completed' = 'Delivered') => {
+      try {
+        await apiCall(`/api/shipments/${id}/end`, { method: 'POST', body: JSON.stringify({ status }) });
+        toast.success(`Shipment marked as ${status}`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to complete shipment');
+      }
+    },
+    [apiCall]
+  );
+
+  const acknowledgeAlert = useCallback(
+    async (id: string) => {
+      const ackIso = new Date().toISOString();
+      const tempAtAck = activeDevice?.current_temperature ?? null;
+
+      if (!isOnline) {
+        setOfflineQueue((prev) => [
+          ...prev,
+          {
+            id: `q-${Date.now()}`,
+            kind: 'ACK',
+            payload: { alert_id: id, acknowledged_at: ackIso, temperature_at_ack: tempAtAck },
+            created_at: ackIso,
+          },
+        ]);
+        // Optimistically update local state so local repeating buzzer stops immediately
+        setState((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            alerts: prev.alerts.map((a) =>
+              a.id === id
+                ? {
+                    ...a,
+                    acknowledged: true,
+                    alarm_status: 'ACKNOWLEDGED',
+                    acknowledged_by: currentUser?.name ?? 'Driver',
+                    acknowledged_at: ackIso,
+                    temperature_at_ack: tempAtAck,
+                  }
+                : a
+            ),
+            devices: prev.devices.map((d) => (d.id === activeDevice?.id ? { ...d, buzzer_active: false } : d)),
+          };
+        });
+        toast.warning('Acknowledged locally (Offline Queue)', {
+          description: 'Buzzer silenced. Acknowledgment will sync to Authority automatically when network returns.',
+        });
+        return;
+      }
+
+      try {
+        await apiCall(`/api/alerts/${id}/acknowledge`, {
+          method: 'POST',
+          body: JSON.stringify({ acknowledged_by: currentUser?.name ?? 'Operator' }),
+        });
+        toast.success('Alarm acknowledged & repeating buzzer stopped');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to acknowledge alarm');
+      }
+    },
+    [activeDevice?.current_temperature, activeDevice?.id, apiCall, currentUser?.name, isOnline]
+  );
+
+  const clearResolvedAlerts = useCallback(async () => {
     try {
-      await apiCall(`/api/shipments/${id}`, { method: 'PUT', body: JSON.stringify(patch) });
-      toast.success('Shipment updated');
-      return true;
+      const res = (await apiCall('/api/alerts/clear-resolved', { method: 'POST' })) as { removed: number };
+      toast.success(`Cleared ${res.removed} resolved warning/sensor logs (critical excursions preserved)`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update shipment');
-      return false;
+      toast.error(err instanceof Error ? err.message : 'Failed to clear resolved alerts');
     }
   }, [apiCall]);
 
-  const activateShipment = useCallback(async (id: string) => {
-    await apiCall(`/api/shipments/${id}/activate`, { method: 'POST' });
-    toast.success('Active monitoring switched to selected shipment');
-  }, [apiCall]);
+  const reportIssue = useCallback(
+    async (params: {
+      shipmentId: string;
+      category: DriverIssueReport['category'];
+      message: string;
+      latitude?: number | null;
+      longitude?: number | null;
+    }) => {
+      if (!isOnline) {
+        const nowIso = new Date().toISOString();
+        setOfflineQueue((prev) => [
+          ...prev,
+          {
+            id: `q-${Date.now()}`,
+            kind: 'ISSUE',
+            payload: {
+              shipment_id: params.shipmentId,
+              category: params.category,
+              message: params.message,
+              latitude: params.latitude ?? null,
+              longitude: params.longitude ?? null,
+            },
+            created_at: nowIso,
+          },
+        ]);
+        toast.warning('Issue queued offline — will transmit to Organization Authority once connected');
+        return true;
+      }
 
-  const startShipment = useCallback(async (id: string) => {
-    await apiCall(`/api/shipments/${id}/start`, { method: 'POST' });
-    toast.success('Shipment monitoring started');
-  }, [apiCall]);
+      try {
+        await apiCall('/api/issues', {
+          method: 'POST',
+          body: JSON.stringify({
+            shipment_id: params.shipmentId,
+            category: params.category,
+            message: params.message,
+            latitude: params.latitude ?? null,
+            longitude: params.longitude ?? null,
+          }),
+        });
+        toast.success('Issue report transmitted to Organization Authority');
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to submit issue');
+        return false;
+      }
+    },
+    [apiCall, isOnline]
+  );
 
-  const endShipment = useCallback(async (id: string, status: 'Delivered' | 'Completed' = 'Completed') => {
-    await apiCall(`/api/shipments/${id}/end`, { method: 'POST', body: JSON.stringify({ status }) });
-    toast.success(`Shipment marked as ${status}`);
-  }, [apiCall]);
+  const resolveIssue = useCallback(
+    async (issueId: string) => {
+      try {
+        await apiCall(`/api/issues/${issueId}/resolve`, { method: 'POST' });
+        toast.success('Field issue marked resolved');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to resolve field issue');
+      }
+    },
+    [apiCall]
+  );
 
-  const acknowledgeAlert = useCallback(async (id: string) => {
-    await apiCall(`/api/alerts/${id}/acknowledge`, {
-      method: 'POST',
-      body: JSON.stringify({ acknowledged_by: currentUser.name }),
-    });
-    toast.success('Alert acknowledged & alarm silenced');
-  }, [apiCall, currentUser.name]);
+  const createUser = useCallback(
+    async (data: {
+      name: string;
+      email: string;
+      role: UserRole;
+      phone: string;
+      assigned_state: string;
+      password?: string;
+    }) => {
+      try {
+        await apiCall('/api/users', { method: 'POST', body: JSON.stringify(data) });
+        toast.success(`User ${data.name} added`);
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to create user');
+        return false;
+      }
+    },
+    [apiCall]
+  );
 
-  const clearResolvedAlerts = useCallback(async () => {
-    const res = (await apiCall('/api/alerts/clear-resolved', { method: 'POST' })) as { removed: number };
-    toast.success(`Cleared ${res.removed} resolved warning/sensor logs (critical excursions preserved)`);
-  }, [apiCall]);
+  const setUserPassword = useCallback(
+    async (userId: string, password: string) => {
+      try {
+        await apiCall(`/api/users/${userId}/password`, {
+          method: 'PUT',
+          body: JSON.stringify({ password }),
+        });
+        toast.success('Account password updated');
+        await refreshCatalog();
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to update password');
+        return false;
+      }
+    },
+    [apiCall, refreshCatalog]
+  );
 
-  const sendDeviceCommand = useCallback(async (deviceId: string, command: string) => {
-    await apiCall(`/api/devices/${deviceId}/command`, {
-      method: 'POST',
-      body: JSON.stringify({ command }),
-    });
-  }, [apiCall]);
+  const sendDeviceCommand = useCallback(
+    async (deviceId: string, command: string) => {
+      try {
+        await apiCall(`/api/devices/${deviceId}/command`, {
+          method: 'POST',
+          body: JSON.stringify({ command }),
+        });
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to send device command');
+        return false;
+      }
+    },
+    [apiCall]
+  );
 
-  const rotateDeviceToken = useCallback(async (deviceId: string) => {
-    const res = (await apiCall(`/api/devices/${deviceId}/rotate-token`, { method: 'POST' })) as { token: string };
-    toast.success('New device token generated — copy it now');
-    return res.token;
-  }, [apiCall]);
+  const rotateDeviceToken = useCallback(
+    async (deviceId: string) => {
+      const res = (await apiCall(`/api/devices/${deviceId}/rotate-token`, { method: 'POST' })) as { token: string };
+      toast.success('New device token generated — copy it now');
+      return res.token;
+    },
+    [apiCall]
+  );
 
-  const updateDevice = useCallback(async (deviceId: string, patch: Partial<DeviceRecord>) => {
-    await apiCall(`/api/devices/${deviceId}`, { method: 'PUT', body: JSON.stringify(patch) });
-    toast.success('Device settings saved');
-  }, [apiCall]);
+  const updateDevice = useCallback(
+    async (deviceId: string, patch: Partial<DeviceRecord>) => {
+      await apiCall(`/api/devices/${deviceId}`, { method: 'PUT', body: JSON.stringify(patch) });
+      toast.success('Device settings saved');
+    },
+    [apiCall]
+  );
 
-  const updateSettings = useCallback(async (patch: Partial<SystemSettings>) => {
-    await apiCall('/api/settings', { method: 'PUT', body: JSON.stringify(patch) });
-  }, [apiCall]);
+  const updateSettings = useCallback(
+    async (patch: Partial<SystemSettings>) => {
+      try {
+        await apiCall('/api/settings', { method: 'PUT', body: JSON.stringify(patch) });
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to update settings');
+        return false;
+      }
+    },
+    [apiCall]
+  );
 
   return (
     <MediTempContext.Provider
       value={{
         state,
+        authCatalog,
+        authToken,
+        currentUser,
         loading,
         wsConnected,
+        isOnline,
+        networkSimulatedOffline,
+        offlineQueue,
         nowMs,
-        currentUser,
-        setCurrentUserRole: setSelectedUserId,
         activeShipment,
         activeMedicine,
         activeDevice,
@@ -428,6 +925,12 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
         unacknowledgedCount,
         evaluation,
         excursionSummary,
+        loginWithPassword,
+        claimAdminPassword,
+        logout,
+        refreshCatalog,
+        toggleSimulatedOffline,
+        syncOfflineNow,
         triggerScenario,
         setDemoTemperature,
         createMedicine,
@@ -440,6 +943,10 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
         endShipment,
         acknowledgeAlert,
         clearResolvedAlerts,
+        reportIssue,
+        resolveIssue,
+        createUser,
+        setUserPassword,
         sendDeviceCommand,
         rotateDeviceToken,
         updateDevice,

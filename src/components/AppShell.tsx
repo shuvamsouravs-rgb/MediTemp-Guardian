@@ -2,9 +2,12 @@ import React, { useState } from 'react';
 import {
   Activity,
   Bell,
+  Building2,
   Cpu,
   FileBarChart2,
   LayoutDashboard,
+  LogOut,
+  MapPin,
   Menu,
   Pill,
   Settings,
@@ -14,8 +17,11 @@ import {
   X,
 } from 'lucide-react';
 import { useMediTemp } from '@/src/context/MediTempContext';
+import { formatISTDateTime } from '@/shared/northeast';
 
 export type NavPageId =
+  | 'authority'
+  | 'map'
   | 'dashboard'
   | 'live'
   | 'shipments'
@@ -32,19 +38,21 @@ interface AppShellProps {
 }
 
 const NAV_ITEMS: { id: NavPageId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'authority', label: 'Authority Command', icon: Building2 },
+  { id: 'map', label: 'NE India GPS Map', icon: MapPin },
+  { id: 'dashboard', label: 'Thermal Overview', icon: LayoutDashboard },
   { id: 'live', label: 'Live Monitoring', icon: Activity },
   { id: 'shipments', label: 'Shipments', icon: Truck },
   { id: 'medicines', label: 'Medicine Profiles', icon: Pill },
-  { id: 'alerts', label: 'Alert History', icon: Bell },
-  { id: 'reports', label: 'Temperature Reports', icon: FileBarChart2 },
-  { id: 'devices', label: 'Device Management', icon: Cpu },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'alerts', label: 'Alert Queue', icon: Bell },
+  { id: 'reports', label: 'Compliance Reports', icon: FileBarChart2 },
+  { id: 'devices', label: 'ESP32 & GPS Devices', icon: Cpu },
+  { id: 'settings', label: 'Settings & Users', icon: Settings },
 ];
 
 export const AppShell: React.FC<AppShellProps> = ({ activePage, onNavigate, children }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { state, nowMs, currentUser, activeDevice, unacknowledgedCount, wsConnected } = useMediTemp();
+  const { state, nowMs, currentUser, activeDevice, unacknowledgedCount, wsConnected, logout } = useMediTemp();
 
   const isDemo = state?.settings.operation_mode === 'DEMO';
   const devStatus = activeDevice?.connection_status ?? 'OFFLINE';
@@ -67,13 +75,7 @@ export const AppShell: React.FC<AppShellProps> = ({ activePage, onNavigate, chil
     setMobileMenuOpen(false);
   };
 
-  const formattedDateTime = new Date(nowMs).toLocaleString([], {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  const formattedDateTime = formatISTDateTime(nowMs);
 
   return (
     <div className="min-h-screen bg-[#060D1A] text-slate-100 flex">
@@ -88,7 +90,7 @@ export const AppShell: React.FC<AppShellProps> = ({ activePage, onNavigate, chil
             <p className="text-sm font-bold font-display text-white tracking-tight truncate">
               MediTemp Guardian
             </p>
-            <p className="text-[11px] text-slate-400 truncate">Cold Chain IoT</p>
+            <p className="text-[11px] text-slate-400 truncate">NE India Authority Portal</p>
           </div>
         </div>
 
@@ -121,8 +123,8 @@ export const AppShell: React.FC<AppShellProps> = ({ activePage, onNavigate, chil
           })}
         </nav>
 
-        {/* Bottom Hardware Stream Status */}
-        <div className="p-4 border-t border-[#1E3356] text-xs space-y-1.5">
+        {/* Bottom Hardware Stream Status & Sign Out */}
+        <div className="p-4 border-t border-[#1E3356] text-xs space-y-2">
           <div className="flex items-center justify-between text-slate-400">
             <span>Realtime Stream</span>
             <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
@@ -135,6 +137,13 @@ export const AppShell: React.FC<AppShellProps> = ({ activePage, onNavigate, chil
           <p className="text-[11px] text-slate-500 truncate">
             {isDemo ? 'Mode A: Demo Simulation' : 'Mode B: ESP32 Live IoT'}
           </p>
+          <button
+            onClick={logout}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-[#1E3356] text-slate-300 hover:text-white hover:bg-[#0E1C36] cursor-pointer text-xs"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Switch Portal / Sign Out</span>
+          </button>
         </div>
       </aside>
 
@@ -187,6 +196,16 @@ export const AppShell: React.FC<AppShellProps> = ({ activePage, onNavigate, chil
                 );
               })}
             </nav>
+
+            <div className="p-3 border-t border-[#1E3356]">
+              <button
+                onClick={logout}
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-lg border border-[#1E3356] text-slate-300 hover:text-white text-xs"
+              >
+                <LogOut className="h-4 w-4" />
+                Sign Out
+              </button>
+            </div>
           </aside>
         </div>
       )}
@@ -216,7 +235,7 @@ export const AppShell: React.FC<AppShellProps> = ({ activePage, onNavigate, chil
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             <span className="hidden md:inline-block font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
               {formattedDateTime}
             </span>
@@ -240,8 +259,12 @@ export const AppShell: React.FC<AppShellProps> = ({ activePage, onNavigate, chil
                 <User className="h-3.5 w-3.5" />
               </div>
               <div className="hidden sm:block text-left leading-tight">
-                <p className="text-xs font-medium text-slate-100 whitespace-nowrap">{currentUser.name}</p>
-                <p className="text-[10px] text-slate-400 capitalize whitespace-nowrap">{currentUser.role}</p>
+                <p className="text-xs font-medium text-slate-100 whitespace-nowrap">
+                  {currentUser?.name ?? 'Operator'}
+                </p>
+                <p className="text-[10px] text-slate-400 capitalize whitespace-nowrap">
+                  {currentUser?.role ?? 'authority'}
+                </p>
               </div>
             </button>
           </div>

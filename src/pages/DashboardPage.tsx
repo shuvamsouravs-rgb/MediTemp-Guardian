@@ -21,6 +21,7 @@ import { DemoControlPanel } from '@/src/components/DemoControlPanel';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
 import { formatDuration } from '@/shared/safety';
+import { formatISTTime } from '@/shared/northeast';
 
 interface DashboardPageProps {
   onNavigate: (tab: string) => void;
@@ -144,13 +145,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               <div className="text-right">
                 <p className="text-slate-400">Last Sensor Update</p>
                 <p className="font-mono font-semibold text-slate-100 mt-0.5 tabular-nums">
-                  {activeDevice?.last_seen
-                    ? new Date(activeDevice.last_seen).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                      })
-                    : 'Never'}
+                  {activeDevice?.last_seen ? formatISTTime(activeDevice.last_seen) : 'Never'}
                 </p>
               </div>
             </div>
@@ -231,20 +226,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 <div className="flex justify-between gap-2 pt-1.5 border-t border-[#1E3356]">
                   <span className="text-slate-400">Started</span>
                   <span className="font-mono text-slate-200 tabular-nums">
-                    {activeShipment?.start_time
-                      ? new Date(activeShipment.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                      : 'Not started'}
+                    {activeShipment?.start_time ? formatISTTime(activeShipment.start_time) : 'Not started'}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-400">Est. Delivery</span>
                   <span className="font-mono text-slate-200 tabular-nums">
-                    {activeShipment?.estimated_delivery
-                      ? new Date(activeShipment.estimated_delivery).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : '—'}
+                    {activeShipment?.estimated_delivery ? formatISTTime(activeShipment.estimated_delivery) : '—'}
                   </span>
                 </div>
               </CardContent>
@@ -447,10 +435,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                         {alert.severity} · {med?.medicine_name ?? 'Medicine'}
                       </span>
                       <span className="font-mono text-slate-400 tabular-nums">
-                        {new Date(alert.created_at).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {formatISTTime(alert.created_at)}
                       </span>
                     </div>
                     <p className="text-slate-200">

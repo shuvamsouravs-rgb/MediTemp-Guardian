@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { SafetyStatus } from '@/shared/safety';
 
 interface TemperatureGaugeProps {
@@ -18,6 +18,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
   status,
   size = 'md',
 }) => {
+  const glowId = useId().replace(/:/g, '');
   const span = Math.max(1, maxTemp - minTemp);
   const scaleMin = minTemp - span * 0.45;
   const scaleMax = maxTemp + span * 0.45;
@@ -46,14 +47,16 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
   };
 
   const describeArc = (startDeg: number, endDeg: number, r = radius) => {
-    const start = polarToCartesian(endDeg, r);
+    const clampedEnd = Math.max(startDeg + 0.01, endDeg);
+    const start = polarToCartesian(clampedEnd, r);
     const end = polarToCartesian(startDeg, r);
-    const largeArcFlag = endDeg - startDeg <= 180 ? '0' : '1';
+    const largeArcFlag = clampedEnd - startDeg <= 180 ? '0' : '1';
     return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArcFlag} 0 ${end.x} ${end.y}`;
   };
 
-  const safeStartAngle = toAngle(minTemp + warningMargin);
-  const safeEndAngle = toAngle(maxTemp - warningMargin);
+  const clampedMargin = Math.min(Math.max(0, warningMargin), span * 0.49);
+  const safeStartAngle = toAngle(minTemp + clampedMargin);
+  const safeEndAngle = toAngle(maxTemp - clampedMargin);
   const minAngle = toAngle(minTemp);
   const maxAngle = toAngle(maxTemp);
   const currentAngle = temperature !== null ? toAngle(temperature) : null;
@@ -87,7 +90,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
         aria-label="Temperature gauge"
       >
         <defs>
-          <filter id="gaugeGlow" x="-30%" y="-30%" width="160%" height="160%">
+          <filter id={glowId} x="-30%" y="-30%" width="160%" height="160%">
             <feDropShadow dx="0" dy="0" stdDeviation="6" floodColor={glowColor} floodOpacity="1" />
           </filter>
         </defs>
@@ -120,18 +123,22 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
         />
 
         {/* Warning lower & upper bands */}
-        <path
-          d={describeArc(minAngle, safeStartAngle)}
-          fill="none"
-          stroke="rgba(245, 158, 11, 0.5)"
-          strokeWidth={strokeWidth}
-        />
-        <path
-          d={describeArc(safeEndAngle, maxAngle)}
-          fill="none"
-          stroke="rgba(245, 158, 11, 0.5)"
-          strokeWidth={strokeWidth}
-        />
+        {clampedMargin > 0 && (
+          <>
+            <path
+              d={describeArc(minAngle, safeStartAngle)}
+              fill="none"
+              stroke="rgba(245, 158, 11, 0.5)"
+              strokeWidth={strokeWidth}
+            />
+            <path
+              d={describeArc(safeEndAngle, maxAngle)}
+              fill="none"
+              stroke="rgba(245, 158, 11, 0.5)"
+              strokeWidth={strokeWidth}
+            />
+          </>
+        )}
 
         {/* Safe core band */}
         <path
@@ -149,7 +156,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
             stroke={statusColor}
             strokeWidth={strokeWidth - 4}
             strokeLinecap="round"
-            filter="url(#gaugeGlow)"
+            filter={`url(#${glowId})`}
             style={{ transition: 'all 350ms cubic-bezier(0.16, 1, 0.3, 1)' }}
           />
         )}

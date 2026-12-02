@@ -6,6 +6,7 @@ import {
   ArrowUp,
   CheckCircle2,
   Flame,
+  Navigation,
   RotateCcw,
   Snowflake,
   WifiOff,
@@ -17,7 +18,8 @@ import { Slider } from '@/src/components/ui/slider';
 import { Switch } from '@/src/components/ui/switch';
 
 export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { state, activeDevice, activeMedicine, triggerScenario, setDemoTemperature, updateSettings } = useMediTemp();
+  const { state, activeDevice, activeMedicine, triggerScenario, setDemoTemperature, sendDeviceCommand, updateSettings } =
+    useMediTemp();
   const isDemo = state?.settings.operation_mode === 'DEMO';
   const currentTemp = activeDevice?.current_temperature ?? 5.0;
   const [sliderVal, setSliderVal] = useState<number>(currentTemp);
@@ -67,8 +69,8 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {/* 5 Instant Judge Scenario Triggers */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        {/* Instant Judge Scenario Triggers */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
           <Button
             variant="outline"
             size="sm"
@@ -117,6 +119,24 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           >
             <WifiOff className="h-4 w-4 text-slate-400 shrink-0" />
             <span className="truncate">5. Sensor Disconnected</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-start border-cyan-500/30 hover:border-cyan-400/60 hover:bg-cyan-500/10 text-cyan-200"
+            onClick={() => {
+              if (activeDevice?.gps_module_connected) {
+                triggerScenario('SCENARIO_GPS_LOST');
+              } else if (activeDevice) {
+                sendDeviceCommand(activeDevice.id, 'TOGGLE_GPS');
+              }
+            }}
+          >
+            <Navigation className="h-4 w-4 text-cyan-400 shrink-0" />
+            <span className="truncate">
+              {activeDevice?.gps_module_connected ? '6. Simulate GPS Loss' : '6. Restore GPS Fix'}
+            </span>
           </Button>
         </div>
 

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Download, FileText, Printer } from 'lucide-react';
 import { useMediTemp } from '@/src/context/MediTempContext';
 import { computeExcursionSummary, formatDuration } from '@/shared/safety';
+import { formatISTDateTime, formatISTTime } from '@/shared/northeast';
 import { TemperatureChart } from '@/src/components/TemperatureChart';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
@@ -36,10 +37,15 @@ export const ReportsPage: React.FC = () => {
     return state.devices.find((d) => d.id === shipment.device_id) || null;
   }, [state, shipment]);
 
+  const gpsTrailCount = useMemo(() => {
+    if (!state?.gps_trails || !shipment) return 0;
+    return state.gps_trails.filter((g) => g.shipment_id === shipment.id).length;
+  }, [state?.gps_trails, shipment]);
+
   const filteredReadings = useMemo(() => {
     if (!state || !shipment) return [];
-    const startMs = startDate ? Date.parse(`${startDate}T00:00:00`) : null;
-    const endMs = endDate ? Date.parse(`${endDate}T23:59:59.999`) : null;
+    const startMs = startDate ? Date.parse(`${startDate}T00:00:00+05:30`) : null;
+    const endMs = endDate ? Date.parse(`${endDate}T23:59:59.999+05:30`) : null;
 
     return state.readings.filter((r) => {
       if (r.shipment_id !== shipment.id) return false;
@@ -53,6 +59,11 @@ export const ReportsPage: React.FC = () => {
   const shipmentExcursions = useMemo(() => {
     if (!state || !shipment) return [];
     return state.excursions.filter((e) => e.shipment_id === shipment.id);
+  }, [state, shipment]);
+
+  const shipmentAlerts = useMemo(() => {
+    if (!state || !shipment) return [];
+    return state.alerts.filter((a) => a.shipment_id === shipment.id);
   }, [state, shipment]);
 
   const summary = useMemo(
@@ -80,7 +91,11 @@ export const ReportsPage: React.FC = () => {
     const headers = [
       'Shipment Code',
       'Medicine',
+      'Origin State',
+      'Destination State',
+      'Terrain',
       'Device ID',
+      'Timestamp (IST)',
       'Timestamp (ISO-8601)',
       'Temperature (C)',
       'Safety Status',
@@ -90,7 +105,11 @@ export const ReportsPage: React.FC = () => {
     const rows = filteredReadings.map((r) => [
       shipment.shipment_code,
       medicine?.medicine_name ?? '',
+      shipment.origin_state ?? 'Assam',
+      shipment.destination_state ?? 'Meghalaya',
+      shipment.terrain_type ?? 'Mountainous',
       r.device_id,
+      formatISTDateTime(r.recorded_at),
       r.recorded_at,
       r.temperature !== null ? r.temperature.toFixed(2) : '',
       r.status,
@@ -117,9 +136,9 @@ export const ReportsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 no-print">
         <div>
-          <h2 className="text-xl font-bold font-display text-white">Temperature Compliance Reports</h2>
+          <h2 className="text-xl font-bold font-display text-white">Northeast India Compliance Reports</h2>
           <p className="text-sm text-slate-400">
-            Inspect historical cold-chain records, excursion durations, and export CSV or print-ready audit reports.
+            Inspect historical cold-chain records in IST (DD/MM/YYYY), GPS fixes, driver acknowledgments, and export CSV or print-ready audits.
           </p>
         </div>
 
@@ -173,13 +192,13 @@ export const ReportsPage: React.FC = () => {
             <div>
               <p className="text-xs font-mono text-cyan-400 flex items-center gap-1.5">
                 <FileText className="h-3.5 w-3.5" />
-                MEDITEMP GUARDIAN · COLD CHAIN TELEMETRY REPORT
+                MEDITEMP GUARDIAN · NORTHEAST INDIA COLD CHAIN AUDIT
               </p>
               <CardTitle className="text-xl mt-1">
                 Shipment {shipment?.shipment_code ?? '—'} · {medicine?.medicine_name ?? '—'}
               </CardTitle>
               <CardDescription className="mt-1">
-                Generated {new Date(nowMs).toLocaleString()} · Device {device?.id ?? '—'} ({device?.connection_status ?? '—'})
+                Generated {formatISTDateTime(nowMs)} · Device {device?.id ?? '—'} ({device?.connection_status ?? '—'}) · {gpsTrailCount} GPS fixes logged
               </CardDescription>
             </div>
             <div className="text-right text-xs font-mono tabular-nums">
@@ -199,22 +218,30 @@ export const ReportsPage: React.FC = () => {
               <p className="font-medium text-slate-100 mt-0.5">
                 {shipment?.driver_name ?? '—'} · {shipment?.vehicle_id ?? '—'}
               </p>
+              {shipment?.driver_phone && (
+                <p className="font-mono text-slate-400 mt-0.5">{shipment.driver_phone}</p>
+              )}
             </div>
             <div>
-              <p className="text-slate-400">Route</p>
+              <p className="text-slate-400">Northeast Corridor</p>
               <p className="font-medium text-slate-100 mt-0.5">
                 {shipment ? `${shipment.origin} → ${shipment.destination}` : '—'}
               </p>
-            </div>
-            <div>
-              <p className="text-slate-400">Shipment Duration</p>
-              <p className="font-mono font-medium text-slate-100 mt-0.5 tabular-nums">
-                {formatDuration(shipmentDurationSeconds)}
+              <p className="text-slate-400 mt-0.5">
+                {shipment?.origin_state ?? 'Assam'} → {shipment?.destination_state ?? 'Meghalaya'}
               </p>
             </div>
             <div>
-              <p className="text-slate-400">Shipment Status</p>
-              <p className="font-medium text-slate-100 mt-0.5">{shipment?.status ?? '—'}</p>
+              <p className="text-slate-400">Terrain & Corridor</p>
+              <p className="font-medium text-slate-100 mt-0.5">{shipment?.terrain_type ?? 'Mountainous'}</p>
+              <p className="text-slate-400 mt-0.5">{shipment?.route_corridor ?? 'NE Highway'}</p>
+            </div>
+            <div>
+              <p className="text-slate-400">Duration & Status</p>
+              <p className="font-mono font-medium text-slate-100 mt-0.5 tabular-nums">
+                {formatDuration(shipmentDurationSeconds)} · {shipment?.status ?? '—'}
+              </p>
+              <p className="text-slate-400 mt-0.5">Units: {shipment?.units_count ?? '—'}</p>
             </div>
           </div>
 
@@ -266,7 +293,7 @@ export const ReportsPage: React.FC = () => {
 
           {/* Excursion History Table */}
           <div>
-            <h4 className="text-xs font-semibold text-slate-300 mb-2">Excursion Events Summary</h4>
+            <h4 className="text-xs font-semibold text-slate-300 mb-2">Excursion Events Summary (IST)</h4>
             {shipmentExcursions.length === 0 ? (
               <p className="text-xs text-emerald-400 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
                 Zero excursion events recorded for this shipment.
@@ -277,8 +304,8 @@ export const ReportsPage: React.FC = () => {
                   <thead className="bg-[#071021] text-slate-400 border-b border-[#1E3356]">
                     <tr>
                       <th className="px-3 py-2.5 font-medium">Direction</th>
-                      <th className="px-3 py-2.5 font-medium">Start Time</th>
-                      <th className="px-3 py-2.5 font-medium">End Time</th>
+                      <th className="px-3 py-2.5 font-medium">Start Time (IST)</th>
+                      <th className="px-3 py-2.5 font-medium">End Time (IST)</th>
                       <th className="px-3 py-2.5 font-medium text-right">Duration</th>
                       <th className="px-3 py-2.5 font-medium text-right">Min / Max (°C)</th>
                     </tr>
@@ -289,9 +316,9 @@ export const ReportsPage: React.FC = () => {
                         <td className="px-3 py-2.5 font-sans text-red-300 font-medium">
                           {exc.direction === 'ABOVE_MAX' ? 'Above Maximum' : 'Below Minimum'}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-300">{new Date(exc.start_time).toLocaleString()}</td>
+                        <td className="px-3 py-2.5 text-slate-300">{formatISTDateTime(exc.start_time)}</td>
                         <td className="px-3 py-2.5 text-slate-300">
-                          {exc.end_time ? new Date(exc.end_time).toLocaleString() : 'Active'}
+                          {exc.end_time ? formatISTDateTime(exc.end_time) : 'Active'}
                         </td>
                         <td className="px-3 py-2.5 text-right text-slate-100">{formatDuration(exc.duration_seconds)}</td>
                         <td className="px-3 py-2.5 text-right text-slate-200">
@@ -304,6 +331,43 @@ export const ReportsPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Driver Acknowledgments Audit */}
+          {shipmentAlerts.length > 0 && (
+            <div>
+              <h4 className="text-xs font-semibold text-slate-300 mb-2">Alarm & Driver Acknowledgment Audit</h4>
+              <div className="overflow-x-auto rounded-lg border border-[#1E3356]">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#071021] text-slate-400 border-b border-[#1E3356]">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Alert Type</th>
+                      <th className="px-3 py-2 font-medium">Triggered (IST)</th>
+                      <th className="px-3 py-2 font-medium">Status</th>
+                      <th className="px-3 py-2 font-medium">Acknowledged By</th>
+                      <th className="px-3 py-2 font-medium text-right">Temp at Ack</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1E3356] font-mono tabular-nums">
+                    {shipmentAlerts.map((a) => (
+                      <tr key={a.id}>
+                        <td className="px-3 py-2 font-sans text-slate-200">{a.severity} · {a.alert_type}</td>
+                        <td className="px-3 py-2 text-slate-300">{formatISTTime(a.created_at)}</td>
+                        <td className="px-3 py-2 font-sans text-slate-300">{a.acknowledged ? 'Acknowledged' : 'Unacknowledged'}</td>
+                        <td className="px-3 py-2 font-sans text-slate-300">
+                          {a.acknowledged_by ? `${a.acknowledged_by} (${formatISTTime(a.acknowledged_at)})` : '—'}
+                        </td>
+                        <td className="px-3 py-2 text-right text-cyan-300">
+                          {a.temperature_at_ack !== null && a.temperature_at_ack !== undefined
+                            ? `${a.temperature_at_ack.toFixed(1)}°C`
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -19,6 +19,7 @@ import { DemoControlPanel } from '@/src/components/DemoControlPanel';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/src/components/ui/card';
 import { formatDuration } from '@/shared/safety';
+import { formatISTTime } from '@/shared/northeast';
 
 export const LiveMonitoringPage: React.FC = () => {
   const {
@@ -27,17 +28,29 @@ export const LiveMonitoringPage: React.FC = () => {
     activeMedicine,
     activeDevice,
     activeReadings,
+    activeAlerts,
     evaluation,
     excursionSummary,
+    acknowledgeAlert,
     sendDeviceCommand,
   } = useMediTemp();
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [isFullscreenOverlay, setIsFullscreenOverlay] = useState(false);
 
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreenOverlay(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
   const toggleFullscreen = async () => {
     try {
-      if (!document.fullscreenElement && containerRef.current?.requestFullscreen) {
+      if (!document.fullscreenElement && !isFullscreenOverlay && containerRef.current?.requestFullscreen) {
         await containerRef.current.requestFullscreen();
         setIsFullscreenOverlay(true);
       } else if (document.fullscreenElement) {
@@ -49,6 +62,18 @@ export const LiveMonitoringPage: React.FC = () => {
     } catch {
       // Fallback full-viewport overlay inside iframe
       setIsFullscreenOverlay((v) => !v);
+    }
+  };
+
+  const handleSilenceBuzzer = async () => {
+    if (!activeDevice) return;
+    const unackCrit = activeAlerts.find(
+      (a) => a.device_id === activeDevice.id && a.severity === 'CRITICAL' && !a.acknowledged
+    );
+    if (unackCrit) {
+      await acknowledgeAlert(unackCrit.id);
+    } else {
+      await sendDeviceCommand(activeDevice.id, 'SILENCE_BUZZER');
     }
   };
 
@@ -86,7 +111,7 @@ export const LiveMonitoringPage: React.FC = () => {
             <Button
               size="sm"
               variant="destructive"
-              onClick={() => activeDevice && sendDeviceCommand(activeDevice.id, 'TEST_BUZZER')}
+              onClick={handleSilenceBuzzer}
             >
               <VolumeX className="h-4 w-4" />
               Silence Buzzer
@@ -177,13 +202,7 @@ export const LiveMonitoringPage: React.FC = () => {
               <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
                 <p className="text-slate-400">Last Seen</p>
                 <p className="font-mono font-semibold text-slate-200 mt-1 tabular-nums">
-                  {activeDevice?.last_seen
-                    ? new Date(activeDevice.last_seen).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                      })
-                    : 'Never'}
+                  {activeDevice?.last_seen ? formatISTTime(activeDevice.last_seen) : 'Never'}
                 </p>
               </div>
             </div>

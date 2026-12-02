@@ -1,3 +1,5 @@
+import { NortheastState, TerrainType } from './northeast.js';
+
 export type SafetyStatus = 'SAFE' | 'WARNING' | 'CRITICAL' | 'SENSOR_ERROR';
 
 export type ConnectionStatus = 'ONLINE' | 'OFFLINE' | 'SENSOR_DISCONNECTED' | 'DATA_STALE';
@@ -12,7 +14,81 @@ export type AlertType =
   | 'HIGH_TEMP_EXCURSION'
   | 'LOW_TEMP_EXCURSION'
   | 'SENSOR_FAILURE'
-  | 'DEVICE_OFFLINE';
+  | 'DEVICE_OFFLINE'
+  | 'GPS_LOSS'
+  | 'ROUTE_DELAY';
+
+export type UserRole = 'driver' | 'authority' | 'admin' | 'dispatcher' | 'qa_auditor';
+
+export type GpsSignalStatus = 'LIVE' | 'STALE' | 'UNAVAILABLE';
+
+export type AlarmStatus = 'ACTIVE' | 'ACKNOWLEDGED' | 'RESOLVED';
+
+export interface OrganizationRecord {
+  id: string;
+  name: string;
+  code: string;
+  primary_state: NortheastState;
+  emergency_hotline: string;
+  contact_email: string;
+}
+
+export interface GpsPosition {
+  latitude: number;
+  longitude: number;
+  accuracy_m: number;
+  speed_kmh: number;
+  heading: number | null;
+  gps_fix: boolean;
+  gps_status: GpsSignalStatus;
+  is_simulated: boolean;
+  recorded_at: string;
+}
+
+export interface GpsTrailPoint {
+  id: string;
+  shipment_id: string;
+  device_id: string;
+  latitude: number;
+  longitude: number;
+  accuracy_m: number;
+  speed_kmh: number;
+  heading: number | null;
+  gps_fix: boolean;
+  is_simulated: boolean;
+  recorded_at: string;
+}
+
+export interface DriverIssueReport {
+  id: string;
+  shipment_id: string;
+  driver_id: string;
+  driver_name: string;
+  category: 'REEFER_FAULT' | 'ROAD_LANDSLIDE' | 'WEAK_NETWORK' | 'DOOR_SEAL' | 'OTHER';
+  message: string;
+  latitude: number | null;
+  longitude: number | null;
+  status: 'OPEN' | 'RESOLVED';
+  created_at: string;
+}
+
+export interface ShipmentTimelineEvent {
+  id: string;
+  shipment_id: string;
+  event_type:
+    | 'CREATED'
+    | 'STARTED'
+    | 'TEMP_ALERT'
+    | 'ALARM_ACK'
+    | 'TEMP_RECOVERED'
+    | 'GPS_LOSS'
+    | 'ISSUE_REPORTED'
+    | 'DELIVERED';
+  title: string;
+  detail: string;
+  actor_name: string;
+  created_at: string;
+}
 
 export interface MedicineProfile {
   id: string;
@@ -44,6 +120,15 @@ export interface DeviceRecord {
   last_command: string | null;
   last_command_at: string | null;
   created_at: string;
+  // GPS & repeating alarm extensions
+  gps_module_connected?: boolean;
+  last_gps?: GpsPosition | null;
+  alarm_repeat_interval_seconds?: number;
+  last_alarm_beep_at?: string | null;
+  alarm_repeat_count?: number;
+  active_alarm_event_id?: string | null;
+  offline_queue_count?: number;
+  last_heartbeat_at?: string | null;
 }
 
 export interface ShipmentRecord {
@@ -60,6 +145,26 @@ export interface ShipmentRecord {
   estimated_delivery: string | null;
   end_time: string | null;
   created_at: string;
+  // Northeast India & GPS extensions
+  organization_id?: string;
+  driver_id?: string;
+  driver_phone?: string;
+  origin_state?: NortheastState;
+  origin_district?: string;
+  origin_city?: string;
+  destination_state?: NortheastState;
+  destination_district?: string;
+  destination_city?: string;
+  origin_lat?: number;
+  origin_lng?: number;
+  destination_lat?: number;
+  destination_lng?: number;
+  route_corridor?: string;
+  terrain_type?: TerrainType;
+  progress_percent?: number;
+  estimated_distance_km?: number;
+  gps_update_interval_seconds?: number;
+  units_count?: number;
 }
 
 export interface TemperatureReading {
@@ -87,6 +192,16 @@ export interface AlertRecord {
   acknowledged_by: string | null;
   acknowledged_at: string | null;
   created_at: string;
+  // Repeating alarm & GPS extensions
+  alarm_status?: AlarmStatus;
+  repeat_interval_seconds?: number;
+  repeat_count?: number;
+  last_triggered_at?: string | null;
+  acknowledged_driver_id?: string | null;
+  temperature_at_ack?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  excursion_started_at?: string | null;
 }
 
 export interface ExcursionRecord {
@@ -111,6 +226,11 @@ export interface SystemSettings {
   local_network_url: string;
   demo_scenario: string;
   demo_auto_drift: boolean;
+  // Northeast India, GPS & Repeating Alarm extensions
+  gps_update_interval_seconds?: number;
+  gps_simulation_enabled?: boolean;
+  alarm_repeat_interval_seconds?: number;
+  region_focus?: string;
 }
 
 export interface SafetyEvaluation {
@@ -183,7 +303,7 @@ export function evaluateTemperatureSafety(params: {
     return {
       status: 'SENSOR_ERROR',
       headline: 'Sensor signal unavailable',
-      driverAction: 'Inspect the ESP32 probe cable, power LED, and Wi-Fi link before continuing.',
+      driverAction: 'Inspect the ESP32 probe cable, power LED, and cellular/Wi-Fi link before continuing.',
       detail: reason,
       isStale,
       lowWarningThreshold: lowWarn,
@@ -195,7 +315,7 @@ export function evaluateTemperatureSafety(params: {
     return {
       status: 'CRITICAL',
       headline: 'Temperature excursion detected',
-      driverAction: `Compartment above ${maxT.toFixed(1)}°C limit. Verify chiller power, close cargo doors, and inspect insulation immediately.`,
+      driverAction: `Compartment above ${maxT.toFixed(1)}°C limit. Pull over safely, verify chiller power, close cargo doors, and inspect insulation immediately.`,
       detail: `Measured ${temperature.toFixed(1)}°C exceeds configured maximum of ${maxT.toFixed(1)}°C.`,
       isStale: false,
       lowWarningThreshold: lowWarn,
@@ -207,7 +327,7 @@ export function evaluateTemperatureSafety(params: {
     return {
       status: 'CRITICAL',
       headline: 'Temperature excursion detected',
-      driverAction: `Compartment below ${minT.toFixed(1)}°C limit (freezing risk). Reduce chiller intensity and check thermal barrier immediately.`,
+      driverAction: `Compartment below ${minT.toFixed(1)}°C limit (freezing risk). Pull over safely, reduce chiller intensity, and check thermal barrier immediately.`,
       detail: `Measured ${temperature.toFixed(1)}°C is below configured minimum of ${minT.toFixed(1)}°C.`,
       isStale: false,
       lowWarningThreshold: lowWarn,
@@ -312,4 +432,8 @@ export function formatDuration(seconds: number): string {
     return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function isAuthorityRole(role: UserRole | string | undefined): boolean {
+  return role === 'authority' || role === 'admin' || role === 'dispatcher' || role === 'qa_auditor';
 }

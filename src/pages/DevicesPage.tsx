@@ -6,6 +6,7 @@ import {
   Copy,
   Cpu,
   KeyRound,
+  Navigation,
   Power,
   RefreshCw,
   Settings2,
@@ -14,6 +15,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useMediTemp, ClientDeviceRecord } from '@/src/context/MediTempContext';
+import { formatISTTime } from '@/shared/northeast';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
 import {
@@ -27,18 +29,24 @@ import { Input } from '@/src/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 
 export const DevicesPage: React.FC = () => {
-  const { state, sendDeviceCommand, rotateDeviceToken, updateDevice } = useMediTemp();
+  const { state, currentUser, sendDeviceCommand, rotateDeviceToken, updateDevice } = useMediTemp();
   const [issuedToken, setIssuedToken] = useState<{ deviceId: string; token: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [editingDevice, setEditingDevice] = useState<ClientDeviceRecord | null>(null);
   const [editName, setEditName] = useState('');
   const [editFirmware, setEditFirmware] = useState('');
 
+  const isAdmin = currentUser?.role === 'admin';
+
   const handleRotateToken = async (deviceId: string) => {
-    const token = await rotateDeviceToken(deviceId);
-    if (token) {
-      setIssuedToken({ deviceId, token });
-      setCopied(false);
+    try {
+      const token = await rotateDeviceToken(deviceId);
+      if (token) {
+        setIssuedToken({ deviceId, token });
+        setCopied(false);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Admin role required to rotate device token');
     }
   };
 
@@ -61,11 +69,15 @@ export const DevicesPage: React.FC = () => {
   const saveDeviceEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingDevice) return;
-    await updateDevice(editingDevice.id, {
-      device_name: editName,
-      firmware_version: editFirmware,
-    });
-    setEditingDevice(null);
+    try {
+      await updateDevice(editingDevice.id, {
+        device_name: editName,
+        firmware_version: editFirmware,
+      });
+      setEditingDevice(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Admin role required to edit device');
+    }
   };
 
   const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
@@ -73,9 +85,9 @@ export const DevicesPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold font-display text-white">ESP32 Device Management & IoT API</h2>
+        <h2 className="text-xl font-bold font-display text-white">ESP32 + GPS Device Management & IoT API</h2>
         <p className="text-sm text-slate-400">
-          Control physical ESP32 hardware indicators, verify Wi-Fi sensor status, and configure HTTP telemetry endpoints.
+          Control physical ESP32 hardware indicators, monitor NEO-6M UART GPS links, and configure HTTP telemetry + offline batch endpoints.
         </p>
       </div>
 
@@ -86,6 +98,25 @@ export const DevicesPage: React.FC = () => {
             dev.connection_status === 'ONLINE'
               ? 'text-emerald-400'
               : dev.connection_status === 'DATA_STALE'
+              ? 'text-amber-400'
+              : 'text-red-400';
+
+          const gps = dev.last_gps;
+          const gpsStatusLabel = !gps
+            ? dev.gps_module_connected
+              ? 'WAITING FIX'
+              : 'DISCONNECTED'
+            : gps.gps_status === 'LIVE'
+            ? gps.is_simulated
+              ? 'SIMULATED GPS'
+              : 'LIVE GPS'
+            : gps.gps_status;
+          const gpsStatusColor =
+            gps?.gps_status === 'LIVE'
+              ? gps.is_simulated
+                ? 'text-cyan-300'
+                : 'text-emerald-400'
+              : gps?.gps_status === 'STALE'
               ? 'text-amber-400'
               : 'text-red-400';
 
@@ -108,10 +139,12 @@ export const DevicesPage: React.FC = () => {
                     </CardDescription>
                   </div>
 
-                  <Button size="sm" variant="ghost" onClick={() => openEditDevice(dev)}>
-                    <Settings2 className="h-4 w-4" />
-                    Settings
-                  </Button>
+                  {isAdmin && (
+                    <Button size="sm" variant="ghost" onClick={() => openEditDevice(dev)}>
+                      <Settings2 className="h-4 w-4" />
+                      Settings
+                    </Button>
+                  )}
                 </div>
               </CardHeader>
 
@@ -130,10 +163,33 @@ export const DevicesPage: React.FC = () => {
                     <p className="font-mono text-slate-200 mt-1 truncate">{dev.ip_address || 'Unassigned'}</p>
                   </div>
                   <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
-                    <p className="text-slate-400">Last Seen</p>
+                    <p className="text-slate-400">Last Seen (IST)</p>
                     <p className="font-mono text-slate-200 mt-1 tabular-nums">
-                      {dev.last_seen ? new Date(dev.last_seen).toLocaleTimeString() : 'Never'}
+                      {dev.last_seen ? formatISTTime(dev.last_seen) : 'Never'}
                     </p>
+                  </div>
+                </div>
+
+                {/* UART GPS Module Telemetry */}
+                <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400 flex items-center gap-1.5 font-medium">
+                      <Navigation className="h-3.5 w-3.5 text-cyan-400" />
+                      UART GPS Module (NEO-6M)
+                    </span>
+                    <span className={`font-mono font-semibold ${gpsStatusColor}`}>
+                      {gpsStatusLabel}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-slate-200 tabular-nums">
+                    <span>
+                      {gps
+                        ? `${gps.latitude.toFixed(4)}, ${gps.longitude.toFixed(4)}`
+                        : 'No coordinates fixed'}
+                    </span>
+                    <span className="text-slate-400">
+                      {gps ? `${gps.speed_kmh} km/h · ±${gps.accuracy_m}m · ${formatISTTime(gps.recorded_at)}` : '—'}
+                    </span>
                   </div>
                 </div>
 
@@ -148,7 +204,7 @@ export const DevicesPage: React.FC = () => {
                     {dev.wifi_rssi !== null ? ` (${dev.wifi_rssi} dBm)` : ''}
                   </span>
                   <span className="font-mono">
-                    Probe: {dev.sensor_connected ? 'Connected' : 'Disconnected'}
+                    Probe: {dev.sensor_connected ? 'Connected' : 'Disconnected'} · Repeat: {dev.alarm_repeat_interval_seconds ?? 20}s
                   </span>
                 </div>
 
@@ -158,9 +214,10 @@ export const DevicesPage: React.FC = () => {
                     <Button
                       size="sm"
                       variant="success"
-                      onClick={() => {
-                        sendDeviceCommand(dev.id, 'CONNECT');
-                        toast.success(`Connect command sent to ${dev.id}`);
+                      onClick={async () => {
+                        if (await sendDeviceCommand(dev.id, 'CONNECT')) {
+                          toast.success(`Connect command sent to ${dev.id}`);
+                        }
                       }}
                     >
                       <Power className="h-3.5 w-3.5" />
@@ -170,9 +227,10 @@ export const DevicesPage: React.FC = () => {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => {
-                        sendDeviceCommand(dev.id, 'DISCONNECT');
-                        toast.info(`${dev.id} disconnected`);
+                      onClick={async () => {
+                        if (await sendDeviceCommand(dev.id, 'DISCONNECT')) {
+                          toast.info(`${dev.id} disconnected`);
+                        }
                       }}
                     >
                       <Power className="h-3.5 w-3.5 text-red-400" />
@@ -183,9 +241,10 @@ export const DevicesPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => {
-                      sendDeviceCommand(dev.id, 'REFRESH');
-                      toast.success(`Refreshed link for ${dev.id}`);
+                    onClick={async () => {
+                      if (await sendDeviceCommand(dev.id, 'REFRESH')) {
+                        toast.success(`Refreshed link for ${dev.id}`);
+                      }
                     }}
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
@@ -195,9 +254,10 @@ export const DevicesPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => {
-                      sendDeviceCommand(dev.id, 'TEST_SENSOR');
-                      toast.success(`Sensor diagnostic triggered on ${dev.id}`);
+                    onClick={async () => {
+                      if (await sendDeviceCommand(dev.id, 'TEST_SENSOR')) {
+                        toast.success(`Sensor diagnostic triggered on ${dev.id}`);
+                      }
                     }}
                   >
                     <Thermometer className="h-3.5 w-3.5 text-cyan-400" />
@@ -206,10 +266,24 @@ export const DevicesPage: React.FC = () => {
 
                   <Button
                     size="sm"
+                    variant={dev.gps_module_connected ? 'secondary' : 'outline'}
+                    onClick={async () => {
+                      if (await sendDeviceCommand(dev.id, 'TOGGLE_GPS')) {
+                        toast.info(`GPS module toggled on ${dev.id}`);
+                      }
+                    }}
+                  >
+                    <Navigation className="h-3.5 w-3.5 text-cyan-400" />
+                    {dev.gps_module_connected ? 'Simulate GPS Loss' : 'Restore GPS'}
+                  </Button>
+
+                  <Button
+                    size="sm"
                     variant={dev.buzzer_active ? 'destructive' : 'secondary'}
-                    onClick={() => {
-                      sendDeviceCommand(dev.id, 'TEST_BUZZER');
-                      toast.info(`Buzzer toggled on ${dev.id}`);
+                    onClick={async () => {
+                      if (await sendDeviceCommand(dev.id, 'TEST_BUZZER')) {
+                        toast.info(`Buzzer toggled on ${dev.id}`);
+                      }
                     }}
                   >
                     <Bell className="h-3.5 w-3.5" />
@@ -219,9 +293,10 @@ export const DevicesPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant={dev.red_led_active ? 'destructive' : 'secondary'}
-                    onClick={() => {
-                      sendDeviceCommand(dev.id, 'TEST_RED_LED');
-                      toast.info(`Red LED toggled on ${dev.id}`);
+                    onClick={async () => {
+                      if (await sendDeviceCommand(dev.id, 'TEST_RED_LED')) {
+                        toast.info(`Red LED toggled on ${dev.id}`);
+                      }
                     }}
                   >
                     Red LED: {dev.red_led_active ? 'ON' : 'OFF'}
@@ -230,18 +305,25 @@ export const DevicesPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant={dev.green_led_active ? 'success' : 'secondary'}
-                    onClick={() => {
-                      sendDeviceCommand(dev.id, 'TEST_GREEN_LED');
-                      toast.info(`Green LED toggled on ${dev.id}`);
+                    onClick={async () => {
+                      if (await sendDeviceCommand(dev.id, 'TEST_GREEN_LED')) {
+                        toast.info(`Green LED toggled on ${dev.id}`);
+                      }
                     }}
                   >
                     Green LED: {dev.green_led_active ? 'ON' : 'OFF'}
                   </Button>
 
-                  <Button size="sm" variant="outline" onClick={() => handleRotateToken(dev.id)}>
-                    <KeyRound className="h-3.5 w-3.5 text-amber-400" />
-                    {dev.has_token_configured ? 'Rotate Token' : 'Generate Token'}
-                  </Button>
+                  {isAdmin ? (
+                    <Button size="sm" variant="outline" onClick={() => handleRotateToken(dev.id)}>
+                      <KeyRound className="h-3.5 w-3.5 text-amber-400" />
+                      {dev.has_token_configured ? 'Rotate Token' : 'Generate Token'}
+                    </Button>
+                  ) : (
+                    <span className="text-[11px] text-slate-400 self-center">
+                      Organization Admin role required to rotate tokens.
+                    </span>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -252,9 +334,9 @@ export const DevicesPage: React.FC = () => {
       {/* ESP32 HTTP API Integration Guide */}
       <Card>
         <CardHeader>
-          <CardTitle>ESP32 Wi-Fi HTTP Integration Guide (Mode B: Live IoT)</CardTitle>
+          <CardTitle>ESP32 Wi-Fi / 4G HTTP Integration Guide (Mode B: Live IoT)</CardTitle>
           <CardDescription>
-            Send authenticated JSON payloads over HTTP/HTTPS from your ESP32 microcontroller to stream real DS18B20 / DHT22 / BME280 readings.
+            Stream DS18B20/DHT22 temperature, NEO-6M GPS coordinates, 20-second repeating alarm acknowledgments, and offline queued batches.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -262,7 +344,7 @@ export const DevicesPage: React.FC = () => {
             <TabsList>
               <TabsTrigger value="endpoints">API Endpoints</TabsTrigger>
               <TabsTrigger value="payload">JSON Payloads</TabsTrigger>
-              <TabsTrigger value="arduino">ESP32 Arduino Sketch</TabsTrigger>
+              <TabsTrigger value="arduino">ESP32 + GPS + 20s Alarm Sketch</TabsTrigger>
             </TabsList>
 
             <TabsContent value="endpoints" className="space-y-3 text-xs">
@@ -271,7 +353,15 @@ export const DevicesPage: React.FC = () => {
                   <span className="text-cyan-400">POST</span> {baseOrigin}/api/esp32/telemetry
                 </p>
                 <p className="text-slate-400 font-sans">
-                  Ingests live temperature reading, updates excursion tracking, and returns medicine thresholds + alarm commands.
+                  Ingests temperature + GPS coordinates + alarm status, updates excursion tracking, and returns medicine thresholds & buzzer state.
+                </p>
+              </div>
+              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3 font-mono space-y-2">
+                <p>
+                  <span className="text-cyan-400">POST</span> {baseOrigin}/api/esp32/sync-batch
+                </p>
+                <p className="text-slate-400 font-sans">
+                  Uploads buffered readings and local driver hardware acknowledgments recorded during weak-network hill blind spots.
                 </p>
               </div>
               <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3 font-mono space-y-2">
@@ -279,7 +369,7 @@ export const DevicesPage: React.FC = () => {
                   <span className="text-emerald-400">GET</span> {baseOrigin}/api/esp32/config?device_id=MTG-ESP32-001
                 </p>
                 <p className="text-slate-400 font-sans">
-                  Retrieves currently assigned medicine thresholds (min, max, warning margin) and alarm status.
+                  Retrieves assigned medicine thresholds, GPS update interval, and 20s alarm repeat interval.
                 </p>
               </div>
               <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3 font-mono space-y-2">
@@ -292,7 +382,7 @@ export const DevicesPage: React.FC = () => {
                 </p>
               </div>
               <p className="text-slate-400">
-                Local-network operation: When running on a local Wi-Fi router without internet access, point the ESP32 to{' '}
+                Local-network operation: When running on a vehicle Wi-Fi router without internet access, point the ESP32 to{' '}
                 <code className="font-mono text-cyan-300">{state?.settings.local_network_url}</code>.
               </p>
             </TabsContent>
@@ -303,12 +393,24 @@ export const DevicesPage: React.FC = () => {
 // Headers: Content-Type: application/json | X-Device-Token: <YOUR_DEVICE_TOKEN>
 {
   "device_id": "MTG-ESP32-001",
+  "shipment_id": "SHP-2026-408",
   "temperature": 5.4,
-  "medicine": "Insulin",
-  "status": "SAFE",
+  "temperature_status": "SAFE",
   "sensor_connected": true,
+  "gps": {
+    "latitude": 25.8742,
+    "longitude": 91.8561,
+    "accuracy_m": 6.5,
+    "speed_kmh": 38.4,
+    "heading": 162,
+    "gps_fix": true
+  },
+  "alarm": {
+    "active": false,
+    "acknowledged": false
+  },
   "ip_address": "192.168.1.142",
-  "wifi_rssi": -56,
+  "wifi_rssi": -61,
   "timestamp": "${new Date().toISOString()}"
 }`}
               </pre>
@@ -318,26 +420,68 @@ export const DevicesPage: React.FC = () => {
               <pre className="rounded-lg bg-[#071021] border border-[#1E3356] p-4 text-xs font-mono text-slate-200 overflow-x-auto">
 {`#include <WiFi.h>
 #include <HTTPClient.h>
+#include <TinyGPSPlus.h>
+
+// UART2 for NEO-6M GPS Module (RX=16, TX=17)
+TinyGPSPlus gps;
+HardwareSerial gpsSerial(2);
+
+const int BUZZER_PIN = 25;
+const int RED_LED_PIN = 26;
+const int GREEN_LED_PIN = 27;
+const int ACK_BTN_PIN = 14; // Driver physical cabin ack button (INPUT_PULLUP)
 
 const char* SERVER_URL = "${baseOrigin}/api/esp32/telemetry";
-const char* DEVICE_TOKEN = "<PASTE_TOKEN_FROM_ROTATE_TOKEN>";
+const char* ACK_URL    = "${baseOrigin}/api/esp32/ack";
+const char* BATCH_URL  = "${baseOrigin}/api/esp32/sync-batch";
+const char* DEVICE_ID  = "MTG-ESP32-001";
+const char* TOKEN      = "<PASTE_TOKEN_FROM_ROTATE_TOKEN>";
 
-void sendReading(float tempC, bool sensorOk) {
-  HTTPClient http;
-  http.begin(SERVER_URL);
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-Device-Token", DEVICE_TOKEN);
+bool alarmActive = false;
+bool alarmAcknowledged = false;
+unsigned long lastAlarmBeepMs = 0;
+const unsigned long ALARM_REPEAT_MS = 20000UL; // 20-second non-blocking repeat
 
-  String payload = "{\\"device_id\\":\\"MTG-ESP32-001\\",\\"temperature\\":" +
-                   String(tempC, 2) + ",\\"sensor_connected\\":" +
-                   String(sensorOk ? "true" : "false") + "}";
+struct BufferedPoint { float tempC; double lat; double lng; bool gpsFix; };
+BufferedPoint offlineRing[40];
+int offlineCount = 0;
 
-  int code = http.POST(payload);
-  if (code == 200) {
-    String resp = http.getString();
-    // Parse resp["alarm"]["buzzer"], ["red_led"], ["green_led"] to drive GPIO pins
+void setup() {
+  Serial.begin(115200);
+  gpsSerial.begin(9600, SERIAL_8N1, 16, 17);
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(RED_LED_PIN, OUTPUT);
+  pinMode(GREEN_LED_PIN, OUTPUT);
+  pinMode(ACK_BTN_PIN, INPUT_PULLUP);
+}
+
+void loop() {
+  while (gpsSerial.available() > 0) gps.encode(gpsSerial.read());
+
+  // 1. Non-blocking 20-second repeating alarm until driver acknowledges
+  unsigned long now = millis();
+  if (alarmActive && !alarmAcknowledged) {
+    if (now - lastAlarmBeepMs >= ALARM_REPEAT_MS || lastAlarmBeepMs == 0) {
+      lastAlarmBeepMs = now;
+      tone(BUZZER_PIN, 2400, 600); // Non-blocking 600ms tone every 20s
+    }
+  } else {
+    noTone(BUZZER_PIN);
   }
-  http.end();
+
+  // 2. Physical Driver Acknowledge Button
+  if (digitalRead(ACK_BTN_PIN) == LOW && alarmActive && !alarmAcknowledged) {
+    alarmAcknowledged = true;
+    noTone(BUZZER_PIN);
+    if (WiFi.status() == WL_CONNECTED) {
+      HTTPClient http;
+      http.begin(ACK_URL);
+      http.addHeader("Content-Type", "application/json");
+      http.addHeader("X-Device-Token", TOKEN);
+      http.POST(String("{\\"device_id\\":\\"") + DEVICE_ID + "\\",\\"acknowledged_by\\":\\"Cabin Button\\"}");
+      http.end();
+    }
+  }
 }`}
               </pre>
             </TabsContent>
