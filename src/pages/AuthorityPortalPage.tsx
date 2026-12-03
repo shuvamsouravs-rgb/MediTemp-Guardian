@@ -299,7 +299,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
         ))}
       </div>
 
-      {/* Row 2: Google Maps Regional View + Authority Alert Queue */}
+      {/* Row 2: Eastern India OpenStreetMap Regional View + Authority Alert Queue */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         <Card className="xl:col-span-8 flex flex-col">
           <CardHeader className="pb-3">

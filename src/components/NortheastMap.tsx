@@ -305,10 +305,11 @@ export const NortheastMap: React.FC<NortheastMapProps> = ({
       maxZoom: 19,
     });
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    });
+    osmLayer.addTo(map);
 
     const routesLayer = L.layerGroup().addTo(map);
     const hubsLayer = L.layerGroup().addTo(map);
@@ -334,13 +335,22 @@ export const NortheastMap: React.FC<NortheastMapProps> = ({
     hubsLayerRef.current = hubsLayer;
     endpointLayerRef.current = endpointLayer;
 
-    // Ensure proper sizing after mount
+    // Ensure proper sizing after mount and container/modal transitions
     const resizeTimer = window.setTimeout(() => {
       map.invalidateSize();
     }, 50);
 
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.invalidateSize();
+          })
+        : null;
+    resizeObserver?.observe(container);
+
     return () => {
       window.clearTimeout(resizeTimer);
+      resizeObserver?.disconnect();
       container.removeEventListener('click', handlePopupClick);
       vehicleMarkersRef.current.clear();
       map.remove();
@@ -562,7 +572,7 @@ export const NortheastMap: React.FC<NortheastMapProps> = ({
   return (
     <div className="relative rounded-xl overflow-hidden border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] shadow-[var(--mt-shadow)]">
       <div style={{ height }} className="w-full relative isolate">
-        <div ref={mapContainerRef} className="w-full h-full z-0" />
+        <div ref={mapContainerRef} style={{ height, width: '100%' }} className="w-full h-full z-0" />
       </div>
 
       <MapLegendFooter />
