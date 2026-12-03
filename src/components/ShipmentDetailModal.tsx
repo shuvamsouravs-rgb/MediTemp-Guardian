@@ -160,9 +160,9 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
             <div className="space-y-5 text-xs">
               {/* Driver, Vehicle, Medicine, Device & Current Temp Summary */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3.5 space-y-1.5">
+                <div className="rounded-2xl dark:rounded-xl bg-[#EAF4FF] border-[#BBD9FF] dark:bg-[var(--mt-surface-alt)] border dark:border-[var(--mt-border)] p-3.5 space-y-1.5">
                   <p className="text-[var(--mt-text-muted)] flex items-center gap-1.5 font-medium">
-                    <Truck className="h-3.5 w-3.5 text-[var(--mt-accent)]" /> Driver &amp; Vehicle
+                    <Truck className="h-3.5 w-3.5 text-[#4169E1] dark:text-[var(--mt-accent)]" /> Driver &amp; Vehicle
                   </p>
                   <p className="text-sm font-semibold text-[var(--mt-text)]">{shipment.driver_name}</p>
                   <p className="font-mono text-[var(--mt-text)]">
@@ -173,14 +173,14 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3.5 space-y-1.5">
+                <div className="rounded-2xl dark:rounded-xl bg-[#DDF5F2] border-[#A8E6DF] dark:bg-[var(--mt-surface-alt)] border dark:border-[var(--mt-border)] p-3.5 space-y-1.5">
                   <p className="text-[var(--mt-text-muted)] flex items-center gap-1.5 font-medium">
-                    <Thermometer className="h-3.5 w-3.5 text-teal-500" /> Cargo &amp; Thermal Band
+                    <Thermometer className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-500" /> Cargo &amp; Thermal Band
                   </p>
                   <p className="text-sm font-semibold text-[var(--mt-text)] truncate">
                     {medicine?.medicine_name ?? 'Medicine'}
                   </p>
-                  <p className="font-mono text-[var(--mt-accent-text)]">
+                  <p className="font-mono text-[#0F766E] dark:text-[var(--mt-accent-text)]">
                     Limits:{' '}
                     {medicine
                       ? `${medicine.min_temperature.toFixed(1)}°C to ${medicine.max_temperature.toFixed(1)}°C`
@@ -194,9 +194,9 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3.5 space-y-1.5">
+                <div className="rounded-2xl dark:rounded-xl bg-[#F0EBFF] border-[#D3C4FF] dark:bg-[var(--mt-surface-alt)] border dark:border-[var(--mt-border)] p-3.5 space-y-1.5">
                   <p className="text-[var(--mt-text-muted)] flex items-center gap-1.5 font-medium">
-                    <Cpu className="h-3.5 w-3.5 text-[var(--mt-accent)]" /> Device &amp; GPS Telemetry
+                    <Cpu className="h-3.5 w-3.5 text-violet-600 dark:text-[var(--mt-accent)]" /> Device &amp; GPS Telemetry
                   </p>
                   <p className="text-sm font-semibold font-mono text-[var(--mt-text)]">
                     {device?.id ?? shipment.device_id} · {device?.connection_status.replaceAll('_', ' ') ?? 'OFFLINE'}
@@ -214,27 +214,27 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
 
               {/* KPI Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                <div className="rounded-xl dark:rounded-lg bg-[#EAF4FF] border-[#BBD9FF] dark:bg-[var(--mt-surface-alt)] border dark:border-[var(--mt-border)] p-3">
                   <p className="text-[var(--mt-text-muted)]">Min Recorded</p>
-                  <p className="font-mono text-lg font-bold text-[var(--mt-text)] tabular-nums mt-0.5">
+                  <p className="font-mono text-lg font-bold text-[#172554] dark:text-[var(--mt-text)] tabular-nums mt-0.5">
                     {summary.lowestTemperature !== null ? `${summary.lowestTemperature.toFixed(1)}°C` : '—'}
                   </p>
                 </div>
-                <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                <div className="rounded-xl dark:rounded-lg bg-[#FFF0E3] border-[#FCD4AF] dark:bg-[var(--mt-surface-alt)] border dark:border-[var(--mt-border)] p-3">
                   <p className="text-[var(--mt-text-muted)]">Max Recorded</p>
-                  <p className="font-mono text-lg font-bold text-[var(--mt-text)] tabular-nums mt-0.5">
+                  <p className="font-mono text-lg font-bold text-[#B45309] dark:text-[var(--mt-text)] tabular-nums mt-0.5">
                     {summary.highestTemperature !== null ? `${summary.highestTemperature.toFixed(1)}°C` : '—'}
                   </p>
                 </div>
-                <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                <div className="rounded-xl dark:rounded-lg bg-[#FFF9F0] border-[#F2DFC0] dark:bg-[var(--mt-surface-alt)] border dark:border-[var(--mt-border)] p-3">
                   <p className="text-[var(--mt-text-muted)]">Excursions</p>
-                  <p className="font-mono text-lg font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
+                  <p className="font-mono text-lg font-bold text-[#D97706] dark:text-amber-400 tabular-nums mt-0.5">
                     {summary.excursionCount}
                   </p>
                 </div>
-                <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                <div className="rounded-xl dark:rounded-lg bg-[#FEECEC] border-[#F8B8BA] dark:bg-[var(--mt-surface-alt)] border dark:border-[var(--mt-border)] p-3">
                   <p className="text-[var(--mt-text-muted)]">Total Exposure</p>
-                  <p className="font-mono text-lg font-bold text-red-600 dark:text-red-400 tabular-nums mt-0.5">
+                  <p className="font-mono text-lg font-bold text-[#E5484D] dark:text-red-400 tabular-nums mt-0.5">
                     {formatDuration(summary.totalExcursionSeconds)}
                   </p>
                 </div>
@@ -270,7 +270,7 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                     <Thermometer className="h-3.5 w-3.5 text-teal-500" />
                     Temperature History Graph
                   </h4>
-                  <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                  <div className="rounded-2xl dark:rounded-xl bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
                     <TemperatureChart readings={readings} medicine={medicine} height={225} showTimeFilter={false} />
                   </div>
                 </div>
@@ -280,11 +280,11 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <h4 className="font-semibold text-[var(--mt-text)] flex items-center gap-1.5">
-                    <ShieldAlert className="h-3.5 w-3.5 text-red-500" />
+                    <ShieldAlert className="h-3.5 w-3.5 text-[#E5484D] dark:text-red-500" />
                     Alarm History &amp; Driver Acknowledgments ({alerts.length})
                   </h4>
                   {alerts.length === 0 ? (
-                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                    <div className="rounded-xl dark:rounded-lg border border-[#A7E8CB] bg-[#E3F8EE] dark:border-emerald-500/30 dark:bg-emerald-500/10 p-3 text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       No alarms recorded for this shipment.
                     </div>
@@ -293,16 +293,24 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                       {alerts.map((al) => (
                         <div
                           key={al.id}
-                          className="rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3 space-y-1.5"
+                          className={`rounded-xl dark:rounded-lg border p-3 space-y-1.5 ${
+                            al.acknowledged
+                              ? 'bg-[#E3F8EE] border-[#A7E8CB] dark:bg-[var(--mt-surface-alt)] dark:border-[var(--mt-border)]'
+                              : al.severity === 'CRITICAL'
+                              ? 'bg-[#FEECEC] border-[#F8B8BA] dark:bg-[var(--mt-surface-alt)] dark:border-[var(--mt-border)]'
+                              : al.severity === 'WARNING'
+                              ? 'bg-[#FFF0E3] border-[#FCD4AF] dark:bg-[var(--mt-surface-alt)] dark:border-[var(--mt-border)]'
+                              : 'bg-[#F0EBFF] border-[#D3C4FF] dark:bg-[var(--mt-surface-alt)] dark:border-[var(--mt-border)]'
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
                               className={`font-semibold ${
                                 al.severity === 'CRITICAL'
-                                  ? 'text-red-600 dark:text-red-300'
+                                  ? 'text-[#E5484D] dark:text-red-300'
                                   : al.severity === 'WARNING'
-                                  ? 'text-amber-600 dark:text-amber-300'
-                                  : 'text-[var(--mt-text)]'
+                                  ? 'text-[#B45309] dark:text-amber-300'
+                                  : 'text-violet-700 dark:text-[var(--mt-text)]'
                               }`}
                             >
                               {al.severity} · {al.alert_type.replaceAll('_', ' ')}

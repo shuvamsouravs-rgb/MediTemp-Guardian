@@ -132,29 +132,29 @@ export const DriverPortalPage: React.FC = () => {
     evaluation.status === 'SAFE'
       ? {
           badge: 'GREEN — SAFE',
-          border: 'border-emerald-500/45 bg-emerald-50 dark:bg-emerald-500/10',
-          text: 'text-emerald-700 dark:text-emerald-300',
-          icon: <ShieldCheck className="h-7 w-7 text-emerald-600 dark:text-emerald-400 shrink-0" />,
+          border: 'border-[#A7E8CB] dark:border-emerald-500/45 bg-[#E3F8EE] dark:bg-emerald-500/10',
+          text: 'text-[#14532D] dark:text-emerald-300',
+          icon: <ShieldCheck className="h-7 w-7 text-[#16A34A] dark:text-emerald-400 shrink-0" />,
         }
       : evaluation.status === 'WARNING'
       ? {
           badge: 'ORANGE — APPROACHING LIMIT',
-          border: 'border-amber-500/55 bg-amber-50 dark:bg-amber-500/15',
-          text: 'text-amber-700 dark:text-amber-300',
-          icon: <AlertTriangle className="h-7 w-7 text-amber-600 dark:text-amber-400 shrink-0" />,
+          border: 'border-[#FCD4AF] dark:border-amber-500/55 bg-[#FFF0E3] dark:bg-amber-500/15',
+          text: 'text-[#9A3412] dark:text-amber-300',
+          icon: <AlertTriangle className="h-7 w-7 text-[#D97706] dark:text-amber-400 shrink-0" />,
         }
       : evaluation.status === 'CRITICAL'
       ? {
           badge: 'RED — CRITICAL EXCURSION',
-          border: 'border-red-500/80 bg-red-50 dark:bg-red-950/60 shadow-[0_0_24px_rgba(239,68,68,0.22)]',
-          text: 'text-red-700 dark:text-red-200',
-          icon: <AlertOctagon className="h-7 w-7 text-red-600 dark:text-red-400 shrink-0" />,
+          border: 'border-[#E5484D]/80 dark:border-red-500/80 bg-[#FEECEC] dark:bg-red-950/60 shadow-[0_0_24px_rgba(229,72,77,0.22)] dark:shadow-[0_0_24px_rgba(239,68,68,0.22)]',
+          text: 'text-[#991B1B] dark:text-red-200',
+          icon: <AlertOctagon className="h-7 w-7 text-[#E5484D] dark:text-red-400 shrink-0" />,
         }
       : {
           badge: 'GRAY — SENSOR UNAVAILABLE',
-          border: 'border-slate-400/50 bg-slate-100 dark:bg-slate-800/40',
-          text: 'text-slate-700 dark:text-slate-300',
-          icon: <WifiOff className="h-7 w-7 text-slate-500 dark:text-slate-400 shrink-0" />,
+          border: 'border-[#D3C4FF] dark:border-slate-400/50 bg-[#F0EBFF] dark:bg-slate-800/40',
+          text: 'text-[#4C1D95] dark:text-slate-300',
+          icon: <WifiOff className="h-7 w-7 text-[#7C3AED] dark:text-slate-400 shrink-0" />,
         };
 
   const shipmentGpsTrail = useMemo(() => {
@@ -183,9 +183,9 @@ export const DriverPortalPage: React.FC = () => {
   return (
     <div className="min-h-screen cold-chain-lattice text-[var(--mt-text)] pb-24 lg:pb-8">
       {/* Compact Sticky Driver Header */}
-      <header className="sticky top-0 z-30 h-14 border-b border-[var(--mt-border)] bg-[var(--mt-surface-solid)]/90 backdrop-blur-md px-4 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 h-14 border-b border-[var(--mt-border)] bg-[#FFFFFF]/95 dark:bg-[var(--mt-surface-solid)]/90 backdrop-blur-md px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-8 w-8 rounded-lg bg-[var(--mt-accent-soft)] border border-[var(--mt-border-strong)] flex items-center justify-center text-[var(--mt-accent-text)] shrink-0">
+          <div className="h-8 w-8 rounded-xl dark:rounded-lg bg-[#EAF4FF] dark:bg-[var(--mt-accent-soft)] border border-[#BBD9FF] dark:border-[var(--mt-border-strong)] flex items-center justify-center text-[#4169E1] dark:text-[var(--mt-accent-text)] shrink-0">
             <Truck className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -210,10 +210,10 @@ export const DriverPortalPage: React.FC = () => {
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                className={`px-3.5 py-2 rounded-xl dark:rounded-lg text-xs font-medium cursor-pointer transition-colors ${
                   tab === item.id
-                    ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
-                    : 'text-[var(--mt-text-muted)] hover:bg-[var(--mt-surface-hover)] hover:text-[var(--mt-text)]'
+                    ? 'bg-[#4169E1] text-white border border-[#4169E1] shadow-sm dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)] dark:border-[var(--mt-border-strong)] dark:shadow-none'
+                    : 'text-[var(--mt-text-muted)] hover:bg-[#EAF4FF] dark:hover:bg-[var(--mt-surface-hover)] hover:text-[#172554] dark:hover:text-[var(--mt-text)]'
                 }`}
               >
                 {item.label}
@@ -231,7 +231,7 @@ export const DriverPortalPage: React.FC = () => {
             {resolvedTheme === 'dark' ? (
               <Sun className="h-4 w-4 text-amber-400" />
             ) : (
-              <Moon className="h-4 w-4 text-sky-600" />
+              <Moon className="h-4 w-4 text-[#4169E1]" />
             )}
           </Button>
 
@@ -245,16 +245,16 @@ export const DriverPortalPage: React.FC = () => {
       <main className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
         {/* Offline / Weak Network Connectivity Banner */}
         {(!isOnline || offlineQueue.length > 0) && (
-          <div className="rounded-xl border border-amber-500/50 bg-amber-50 dark:bg-amber-950/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="rounded-2xl dark:rounded-xl border border-[#FCD4AF] dark:border-amber-500/50 bg-[#FFF0E3] dark:bg-amber-950/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2.5">
-              <WifiOff className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <WifiOff className="h-5 w-5 text-[#D97706] dark:text-amber-400 shrink-0" />
               <div>
-                <p className="font-semibold text-amber-900 dark:text-amber-200">
+                <p className="font-semibold text-[#9A3412] dark:text-amber-200">
                   {!isOnline
                     ? 'Weak / Disconnected Internet — Local Cold-Chain Protection Active'
                     : 'Connectivity Restored — Syncing Queued Records'}
                 </p>
-                <p className="text-amber-800/85 dark:text-amber-200/80">
+                <p className="text-[#9A3412]/85 dark:text-amber-200/80">
                   Local {state?.settings.alarm_repeat_interval_seconds ?? 20}s buzzer &amp; temperature safety monitoring continue normally. Queued events:{' '}
                   <span className="font-mono font-bold">{offlineQueue.length}</span>
                 </p>
@@ -273,7 +273,7 @@ export const DriverPortalPage: React.FC = () => {
         {(evaluation.status === 'CRITICAL' || unackCritical) && (
           <div
             role="alert"
-            className="rounded-2xl border-2 border-red-500 bg-red-600 dark:bg-red-950/90 text-white p-4 sm:p-5 space-y-4 shadow-[0_0_36px_rgba(239,68,68,0.38)]"
+            className="rounded-2xl border-2 border-[#E5484D] dark:border-red-500 bg-[#E5484D] dark:bg-red-950/90 text-white p-4 sm:p-5 space-y-4 shadow-[0_0_36px_rgba(229,72,77,0.34)] dark:shadow-[0_0_36px_rgba(239,68,68,0.38)]"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-start gap-3.5">
@@ -350,10 +350,10 @@ export const DriverPortalPage: React.FC = () => {
               <button
                 key={s.id}
                 onClick={() => activateShipment(s.id)}
-                className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-xl dark:rounded-lg text-xs font-medium cursor-pointer transition-colors ${
                   activeShipment?.id === s.id
-                    ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
-                    : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
+                    ? 'bg-[#4169E1] text-white border border-[#4169E1] dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)] dark:border-[var(--mt-border-strong)]'
+                    : 'bg-[#FFFFFF] dark:bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
                 }`}
               >
                 {s.shipment_code} ({s.status})
@@ -408,17 +408,17 @@ export const DriverPortalPage: React.FC = () => {
                     <CardTitle className="text-base">{activeMedicine?.medicine_name ?? 'Cold-Chain Medicine'}</CardTitle>
                   </CardHeader>
                   <CardContent className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                    <div className="rounded-xl dark:rounded-lg bg-[#E3F8EE] dark:bg-[var(--mt-surface-alt)] border border-[#A7E8CB] dark:border-[var(--mt-border)] p-3">
                       <p className="text-[var(--mt-text-subtle)]">Required Safe Range</p>
-                      <p className="font-mono text-base font-bold text-emerald-600 dark:text-emerald-300 mt-0.5 tabular-nums">
+                      <p className="font-mono text-base font-bold text-[#15803D] dark:text-emerald-300 mt-0.5 tabular-nums">
                         {activeMedicine
                           ? `${activeMedicine.min_temperature.toFixed(1)}°C – ${activeMedicine.max_temperature.toFixed(1)}°C`
                           : '2.0°C – 8.0°C'}
                       </p>
                     </div>
-                    <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                    <div className="rounded-xl dark:rounded-lg bg-[#FFF0E3] dark:bg-[var(--mt-surface-alt)] border border-[#FCD4AF] dark:border-[var(--mt-border)] p-3">
                       <p className="text-[var(--mt-text-subtle)]">Warning Thresholds</p>
-                      <p className="font-mono text-base font-bold text-amber-600 dark:text-amber-300 mt-0.5 tabular-nums">
+                      <p className="font-mono text-base font-bold text-[#D97706] dark:text-amber-300 mt-0.5 tabular-nums">
                         ≤{evaluation.lowWarningThreshold.toFixed(1)}° / ≥{evaluation.highWarningThreshold.toFixed(1)}°
                       </p>
                     </div>
@@ -431,7 +431,7 @@ export const DriverPortalPage: React.FC = () => {
                       <CardTitle className="text-base">
                         {activeShipment?.shipment_code ?? 'Unassigned'} · {activeShipment?.vehicle_id ?? '—'}
                       </CardTitle>
-                      <span className="text-xs font-mono font-semibold text-[var(--mt-accent-text)]">
+                      <span className="text-xs font-mono font-semibold text-[#4169E1] dark:text-[var(--mt-accent-text)]">
                         {activeShipment?.status ?? 'Idle'}
                       </span>
                     </div>
@@ -441,14 +441,14 @@ export const DriverPortalPage: React.FC = () => {
                   </CardHeader>
                   <CardContent className="space-y-3 text-xs">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                      <div className="rounded-xl dark:rounded-lg bg-[#EAF4FF] dark:bg-[var(--mt-surface-alt)] border border-[#BBD9FF] dark:border-[var(--mt-border)] p-2.5">
                         <p className="text-[var(--mt-text-subtle)]">Pickup Location</p>
                         <p className="font-medium text-[var(--mt-text)] mt-0.5">{activeShipment?.origin ?? '—'}</p>
                         <p className="text-[11px] text-[var(--mt-text-subtle)]">
                           {activeShipment?.origin_district}, {activeShipment?.origin_state}
                         </p>
                       </div>
-                      <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                      <div className="rounded-xl dark:rounded-lg bg-[#DDF5F2] dark:bg-[var(--mt-surface-alt)] border border-[#A8E6DF] dark:border-[var(--mt-border)] p-2.5">
                         <p className="text-[var(--mt-text-subtle)]">Delivery Location</p>
                         <p className="font-medium text-[var(--mt-text)] mt-0.5">{activeShipment?.destination ?? '—'}</p>
                         <p className="text-[11px] text-[var(--mt-text-subtle)]">
@@ -462,31 +462,31 @@ export const DriverPortalPage: React.FC = () => {
                         <span className="text-[var(--mt-text-subtle)]">
                           Route Progress ({activeShipment?.terrain_type ?? 'Hill Route'})
                         </span>
-                        <span className="font-mono font-semibold text-[var(--mt-accent-text)] tabular-nums">
+                        <span className="font-mono font-semibold text-[#4169E1] dark:text-[var(--mt-accent-text)] tabular-nums">
                           {activeShipment?.progress_percent ?? 0}%
                         </span>
                       </div>
                       <div className="h-2.5 rounded-full bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] overflow-hidden">
                         <div
-                          className="h-full bg-gradient-to-r from-sky-500 to-cyan-400 dark:from-violet-600 dark:to-purple-400 transition-all"
+                          className="h-full bg-gradient-to-r from-[#4169E1] to-[#0D9488] dark:from-violet-600 dark:to-purple-400 transition-all"
                           style={{ width: `${activeShipment?.progress_percent ?? 0}%` }}
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5 pt-1">
-                      <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                      <div className="rounded-xl dark:rounded-lg bg-[#F0EBFF]/75 dark:bg-[var(--mt-surface-alt)] border border-[#D3C4FF] dark:border-[var(--mt-border)] p-2.5">
                         <div className="flex items-center gap-1.5 text-[var(--mt-text-subtle)]">
-                          <Navigation className="h-3.5 w-3.5 text-[var(--mt-accent-text)]" />
+                          <Navigation className="h-3.5 w-3.5 text-[#4169E1] dark:text-[var(--mt-accent-text)]" />
                           <span>GPS Status</span>
                         </div>
                         <p
                           className={`font-semibold mt-1 ${
                             gpsUnavailable
-                              ? 'text-red-600 dark:text-red-300'
+                              ? 'text-[#E5484D] dark:text-red-300'
                               : gpsStale
-                              ? 'text-amber-600 dark:text-amber-300'
-                              : 'text-emerald-600 dark:text-emerald-300'
+                              ? 'text-[#D97706] dark:text-amber-300'
+                              : 'text-[#15803D] dark:text-emerald-300'
                           }`}
                         >
                           {gpsUnavailable
@@ -502,7 +502,7 @@ export const DriverPortalPage: React.FC = () => {
                         </p>
                       </div>
 
-                      <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                      <div className="rounded-xl dark:rounded-lg bg-[#FFF9F0] dark:bg-[var(--mt-surface-alt)] border border-[#F3E2C7] dark:border-[var(--mt-border)] p-2.5">
                         <div className="flex items-center gap-1.5 text-[var(--mt-text-subtle)]">
                           {isOnline && wsConnected ? (
                             <Wifi className="h-3.5 w-3.5 text-emerald-500" />
@@ -514,10 +514,10 @@ export const DriverPortalPage: React.FC = () => {
                         <p
                           className={`font-semibold mt-1 ${
                             !isOnline
-                              ? 'text-red-600 dark:text-red-300'
+                              ? 'text-[#E5484D] dark:text-red-300'
                               : wsConnected
-                              ? 'text-emerald-600 dark:text-emerald-300'
-                              : 'text-amber-600 dark:text-amber-300'
+                              ? 'text-[#15803D] dark:text-emerald-300'
+                              : 'text-[#D97706] dark:text-amber-300'
                           }`}
                         >
                           {!isOnline ? 'Offline (Queuing)' : wsConnected ? 'Connected (Live)' : 'Delayed / Reconnecting'}
@@ -607,10 +607,10 @@ export const DriverPortalPage: React.FC = () => {
             </Card>
 
             {/* Optional Demo & Weak-Network Field Tester */}
-            <Card className="border-amber-500/35">
+            <Card className="border-[#FCD4AF] bg-[#FFF9F0]/90 dark:border-amber-500/35 dark:bg-[var(--mt-surface)]">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-sm flex items-center gap-2 text-amber-700 dark:text-amber-300">
+                  <CardTitle className="text-sm flex items-center gap-2 text-[#B45309] dark:text-amber-300">
                     <SlidersHorizontal className="h-4 w-4" />
                     Demo &amp; Field Connectivity Simulator
                   </CardTitle>
@@ -688,7 +688,7 @@ export const DriverPortalPage: React.FC = () => {
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <Card className="p-3.5">
+              <Card className="p-3.5 bg-[#EAF4FF]/70 border-[#BBD9FF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
                 <p className="text-[var(--mt-text-subtle)]">Last Known GPS Coordinates</p>
                 <p className="font-mono font-semibold text-[var(--mt-text)] mt-1">
                   {gps ? `${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}` : 'No GPS Coordinates'}
@@ -699,16 +699,16 @@ export const DriverPortalPage: React.FC = () => {
                     : `Accuracy ±${gps?.accuracy_m ?? 10}m · ${gps?.speed_kmh ?? 0} km/h`}
                 </p>
               </Card>
-              <Card className="p-3.5">
+              <Card className="p-3.5 bg-[#F0EBFF]/75 border-[#D3C4FF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
                 <p className="text-[var(--mt-text-subtle)]">Last GPS Timestamp</p>
-                <p className="font-mono font-semibold text-[var(--mt-accent-text)] mt-1">
+                <p className="font-mono font-semibold text-[#4169E1] dark:text-[var(--mt-accent-text)] mt-1">
                   {formatISTDateTime(gps?.recorded_at)}
                 </p>
                 <p className="text-[11px] text-[var(--mt-text-subtle)] mt-0.5">
                   {gps?.is_simulated ? 'SIMULATED GPS MODE' : 'Hardware UART GPS'}
                 </p>
               </Card>
-              <Card className="p-3.5">
+              <Card className="p-3.5 bg-[#E3F8EE]/80 border-[#A7E8CB] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
                 <p className="text-[var(--mt-text-subtle)]">Estimated Delivery</p>
                 <p className="font-mono font-semibold text-[var(--mt-text)] mt-1">
                   {formatISTDateTime(activeShipment.estimated_delivery)}
@@ -778,13 +778,13 @@ export const DriverPortalPage: React.FC = () => {
 
       {/* Mobile Bottom Tab Navigation */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[var(--mt-surface-solid)]/95 backdrop-blur-md border-t border-[var(--mt-border)] grid grid-cols-3 items-center px-2"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[#FFFFFF]/95 dark:bg-[var(--mt-surface-solid)]/95 backdrop-blur-md border-t border-[var(--mt-border)] grid grid-cols-3 items-center px-2"
         aria-label="Driver Mobile Tabs"
       >
         <button
           onClick={() => setTab('home')}
-          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium cursor-pointer ${
-            tab === 'home' ? 'text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[11px] font-medium cursor-pointer ${
+            tab === 'home' ? 'bg-[#EAF4FF] text-[#4169E1] dark:bg-transparent dark:text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
           }`}
         >
           <ShieldCheck className="h-5 w-5" />
@@ -792,8 +792,8 @@ export const DriverPortalPage: React.FC = () => {
         </button>
         <button
           onClick={() => setTab('route')}
-          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium cursor-pointer ${
-            tab === 'route' ? 'text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[11px] font-medium cursor-pointer ${
+            tab === 'route' ? 'bg-[#EAF4FF] text-[#4169E1] dark:bg-transparent dark:text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
           }`}
         >
           <MapPin className="h-5 w-5" />
@@ -801,8 +801,8 @@ export const DriverPortalPage: React.FC = () => {
         </button>
         <button
           onClick={() => setTab('issue')}
-          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium cursor-pointer ${
-            tab === 'issue' ? 'text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[11px] font-medium cursor-pointer ${
+            tab === 'issue' ? 'bg-[#EAF4FF] text-[#4169E1] dark:bg-transparent dark:text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
           }`}
         >
           <Flag className="h-5 w-5" />

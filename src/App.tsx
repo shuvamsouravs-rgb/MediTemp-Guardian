@@ -70,10 +70,10 @@ function FullMapPage() {
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           onClick={() => setSelectedState('ALL')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+          className={`px-3 py-1.5 rounded-xl dark:rounded-lg text-xs font-medium cursor-pointer transition-colors ${
             selectedState === 'ALL'
-              ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-accent)]'
-              : 'bg-[var(--mt-surface-solid)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
+              ? 'bg-[#4169E1] text-white border border-[#4169E1] shadow-sm dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)] dark:border-[var(--mt-accent)] dark:shadow-none'
+              : 'bg-[#FFFFFF] text-[#172554]/80 border border-[var(--mt-border)] hover:bg-[#EAF4FF] hover:text-[#172554] dark:bg-[var(--mt-surface-solid)] dark:text-[var(--mt-text-muted)] dark:hover:text-[var(--mt-text)]'
           }`}
         >
           All Eastern States
@@ -82,10 +82,10 @@ function FullMapPage() {
           <button
             key={st}
             onClick={() => setSelectedState(st)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+            className={`px-3 py-1.5 rounded-xl dark:rounded-lg text-xs font-medium cursor-pointer transition-colors ${
               selectedState === st
-                ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-accent)]'
-                : 'bg-[var(--mt-surface-solid)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
+                ? 'bg-[#4169E1] text-white border border-[#4169E1] shadow-sm dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)] dark:border-[var(--mt-accent)] dark:shadow-none'
+                : 'bg-[#FFFFFF] text-[#172554]/80 border border-[var(--mt-border)] hover:bg-[#EAF4FF] hover:text-[#172554] dark:bg-[var(--mt-surface-solid)] dark:text-[var(--mt-text-muted)] dark:hover:text-[var(--mt-text)]'
             }`}
           >
             {st}
@@ -93,7 +93,7 @@ function FullMapPage() {
         ))}
       </div>
 
-      <Card>
+      <Card className="bg-[#FFFFFF] dark:bg-[var(--mt-surface)]">
         <CardHeader className="pb-2">
           <CardTitle>Active Regional Fleet Map</CardTitle>
           <CardDescription>
@@ -148,10 +148,10 @@ function ForcePasswordChangeGate() {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 cold-chain-lattice">
-      <Card className="w-full max-w-md border-amber-500/40 shadow-2xl">
+      <Card className="w-full max-w-md border-[#F59E0B]/45 dark:border-amber-500/40 shadow-2xl">
         <CardHeader>
           <div className="flex items-center gap-3 mb-1">
-            <div className="h-10 w-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-600 dark:text-amber-300">
+            <div className="h-10 w-10 rounded-xl bg-[#FFF0E3] border border-[#FCD4AF] text-[#D97706] dark:bg-amber-500/15 dark:border-amber-500/40 flex items-center justify-center dark:text-amber-300">
               <ShieldAlert className="h-5 w-5" />
             </div>
             <div>

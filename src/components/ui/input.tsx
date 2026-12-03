@@ -7,7 +7,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
       <input
         type={type}
         className={cn(
-          'flex min-h-[40px] w-full rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-solid)] px-3 py-2 text-sm text-[var(--mt-text)] placeholder:text-[var(--mt-text-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 dark:focus-visible:ring-violet-400/55 focus-visible:border-sky-500 dark:focus-visible:border-violet-400 disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
+          'flex min-h-[40px] w-full rounded-xl dark:rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-solid)] px-3 py-2 text-sm text-[var(--mt-text)] placeholder:text-[var(--mt-text-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4169E1]/45 dark:focus-visible:ring-violet-400/55 focus-visible:border-[#4169E1] dark:focus-visible:border-violet-400 disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
           className
         )}
         ref={ref}
@@ -25,7 +25,7 @@ export const Textarea = React.forwardRef<
   return (
     <textarea
       className={cn(
-        'flex min-h-[80px] w-full rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-solid)] px-3 py-2 text-sm text-[var(--mt-text)] placeholder:text-[var(--mt-text-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 dark:focus-visible:ring-violet-400/55 focus-visible:border-sky-500 dark:focus-visible:border-violet-400 disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
+        'flex min-h-[80px] w-full rounded-xl dark:rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-solid)] px-3 py-2 text-sm text-[var(--mt-text)] placeholder:text-[var(--mt-text-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4169E1]/45 dark:focus-visible:ring-violet-400/55 focus-visible:border-[#4169E1] dark:focus-visible:border-violet-400 disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
         className
       )}
       ref={ref}

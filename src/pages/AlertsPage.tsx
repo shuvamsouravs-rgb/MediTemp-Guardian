@@ -54,10 +54,10 @@ export const AlertsPage: React.FC = () => {
             <button
               key={sev}
               onClick={() => setSeverityFilter(sev)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap transition-colors ${
+              className={`px-3 py-1.5 rounded-xl dark:rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap transition-colors ${
                 severityFilter === sev
-                  ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
-                  : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
+                  ? 'bg-[#4169E1] text-white border border-[#4169E1] shadow-sm dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)] dark:border-[var(--mt-border-strong)] dark:shadow-none'
+                  : 'bg-[#FFFFFF] text-[#172554]/80 border border-[var(--mt-border)] hover:bg-[#EAF4FF] hover:text-[#172554] dark:bg-[var(--mt-surface)] dark:text-[var(--mt-text-muted)] dark:hover:text-[var(--mt-text)]'
               }`}
             >
               {sev === 'ALL' ? 'All Severities' : sev}
@@ -70,10 +70,10 @@ export const AlertsPage: React.FC = () => {
             <button
               key={st}
               onClick={() => setAckFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap transition-colors ${
+              className={`px-3 py-1.5 rounded-xl dark:rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap transition-colors ${
                 ackFilter === st
-                  ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
-                  : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
+                  ? 'bg-[#4169E1] text-white border border-[#4169E1] shadow-sm dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)] dark:border-[var(--mt-border-strong)] dark:shadow-none'
+                  : 'bg-[#FFFFFF] text-[#172554]/80 border border-[var(--mt-border)] hover:bg-[#EAF4FF] hover:text-[#172554] dark:bg-[var(--mt-surface)] dark:text-[var(--mt-text-muted)] dark:hover:text-[var(--mt-text)]'
               }`}
             >
               {st === 'ALL' ? 'All Status' : st === 'UNACKNOWLEDGED' ? 'Unacknowledged' : 'Acknowledged'}
@@ -85,7 +85,7 @@ export const AlertsPage: React.FC = () => {
       {/* Alerts List */}
       <div className="space-y-3">
         {filtered.length === 0 ? (
-          <Card className="p-10 text-center text-[var(--mt-text-muted)]">
+          <Card className="p-10 text-center text-[var(--mt-text-muted)] bg-[#E3F8EE]/60 border-[#A7E8CB] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
             <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
             <p className="text-sm font-medium text-[var(--mt-text)]">No alerts match the selected filters</p>
           </Card>
@@ -101,32 +101,36 @@ export const AlertsPage: React.FC = () => {
               <Card
                 key={alert.id}
                 className={
-                  isCrit && !alert.acknowledged
-                    ? 'border-red-500/55 bg-red-50 dark:bg-red-950/25'
-                    : isWarn && !alert.acknowledged
-                    ? 'border-amber-500/45 bg-amber-50 dark:bg-amber-950/15'
-                    : ''
+                  alert.acknowledged
+                    ? 'border-[#A7E8CB] bg-[#E3F8EE] dark:border-[var(--mt-border)] dark:bg-[var(--mt-surface)]'
+                    : isCrit
+                    ? 'border-[#F8B8BA] bg-[#FEECEC] dark:border-red-500/55 dark:bg-red-950/25'
+                    : isWarn
+                    ? 'border-[#FCD4AF] bg-[#FFF0E3] dark:border-amber-500/45 dark:bg-amber-950/15'
+                    : 'border-[#D3C4FF] bg-[#F0EBFF] dark:border-[var(--mt-border)] dark:bg-[var(--mt-surface)]'
                 }
               >
                 <CardContent className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
                     {isCrit ? (
-                      <AlertOctagon className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                      <AlertOctagon className="h-5 w-5 text-[#E5484D] dark:text-red-400 shrink-0 mt-0.5" />
                     ) : isWarn ? (
-                      <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <AlertTriangle className="h-5 w-5 text-[#F59E0B] dark:text-amber-400 shrink-0 mt-0.5" />
                     ) : (
-                      <WifiOff className="h-5 w-5 text-[var(--mt-text-subtle)] shrink-0 mt-0.5" />
+                      <WifiOff className="h-5 w-5 text-violet-600 dark:text-[var(--mt-text-subtle)] shrink-0 mt-0.5" />
                     )}
 
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span
                           className={`font-semibold ${
-                            isCrit
-                              ? 'text-red-700 dark:text-red-300'
+                            alert.acknowledged
+                              ? 'text-emerald-800 dark:text-[var(--mt-text)]'
+                              : isCrit
+                              ? 'text-[#E5484D] dark:text-red-300'
                               : isWarn
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-[var(--mt-text)]'
+                              ? 'text-[#B45309] dark:text-amber-300'
+                              : 'text-violet-700 dark:text-[var(--mt-text)]'
                           }`}
                         >
                           {alert.severity} · {alert.alert_type.replaceAll('_', ' ')}
@@ -144,7 +148,7 @@ export const AlertsPage: React.FC = () => {
                         {alert.repeat_count !== undefined && alert.repeat_count > 1 && (
                           <>
                             <span className="text-[var(--mt-text-subtle)]">·</span>
-                            <span className="font-mono text-red-600 dark:text-red-300 inline-flex items-center gap-1">
+                            <span className="font-mono text-[#E5484D] dark:text-red-300 inline-flex items-center gap-1">
                               <BellRing className="h-3 w-3" />
                               Repeat #{alert.repeat_count} ({alert.repeat_interval_seconds ?? state?.settings.alarm_repeat_interval_seconds ?? 20}s)
                             </span>

@@ -171,8 +171,8 @@ export const MedicineProfilesPage: React.FC = () => {
       </div>
 
       {/* Reference Verification & Product-Label Notice */}
-      <div className="rounded-xl border border-sky-500/35 dark:border-violet-500/35 bg-[var(--mt-surface)] p-4 flex items-start gap-3 text-xs text-[var(--mt-text-muted)] shadow-sm">
-        <AlertCircle className="h-5 w-5 text-sky-600 dark:text-violet-400 shrink-0 mt-0.5" />
+      <div className="rounded-2xl dark:rounded-xl border border-[#BBD9FF] dark:border-violet-500/35 bg-[#EAF4FF] dark:bg-[var(--mt-surface)] p-4 flex items-start gap-3 text-xs text-[var(--mt-text-muted)] shadow-sm">
+        <AlertCircle className="h-5 w-5 text-[#4169E1] dark:text-violet-400 shrink-0 mt-0.5" />
         <div>
           <p className="font-semibold text-[var(--mt-text)]">
             Cold-Chain Reference Profiles — Verify Against Manufacturer Insert &amp; National Cold-Chain Guidelines
@@ -194,7 +194,7 @@ export const MedicineProfilesPage: React.FC = () => {
               key={med.id}
               className={
                 isSelected
-                  ? 'border-sky-500/70 dark:border-violet-400/75 ring-1 ring-sky-500/20 dark:ring-violet-500/25'
+                  ? 'border-[#4169E1]/70 dark:border-violet-400/75 ring-1 ring-[#4169E1]/20 dark:ring-violet-500/25'
                   : ''
               }
             >
@@ -206,7 +206,7 @@ export const MedicineProfilesPage: React.FC = () => {
                       {med.recommended_range ? ` · ${med.recommended_range}` : ''}
                     </p>
                     <CardTitle className="mt-1 flex items-center gap-2">
-                      <Thermometer className="h-4 w-4 text-sky-600 dark:text-violet-400 shrink-0" />
+                      <Thermometer className="h-4 w-4 text-[#4169E1] dark:text-violet-400 shrink-0" />
                       <span className="truncate">{med.medicine_name}</span>
                     </CardTitle>
                   </div>
@@ -226,25 +226,25 @@ export const MedicineProfilesPage: React.FC = () => {
                 {/* Sensitivity & Verification Flags */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-2">
                   {med.freeze_sensitivity && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-sky-500/35 bg-sky-50 dark:bg-sky-950/40 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#BBD9FF] dark:border-sky-500/35 bg-[#EAF4FF] dark:bg-sky-950/40 px-2 py-0.5 text-[11px] font-medium text-[#1D4ED8] dark:text-sky-300">
                       <Snowflake className="h-3 w-3" />
                       Freeze Sensitive
                     </span>
                   )}
                   {med.heat_sensitivity && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#FCD4AF] dark:border-amber-500/35 bg-[#FFF0E3] dark:bg-amber-950/40 px-2 py-0.5 text-[11px] font-medium text-[#B45309] dark:text-amber-300">
                       <Flame className="h-3 w-3" />
                       Heat Sensitive
                     </span>
                   )}
                   {med.light_sensitivity && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/35 bg-violet-50 dark:bg-violet-950/40 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#D3C4FF] dark:border-violet-500/35 bg-[#F0EBFF] dark:bg-violet-950/40 px-2 py-0.5 text-[11px] font-medium text-[#5B21B6] dark:text-violet-300">
                       <Sun className="h-3 w-3" />
                       Light Sensitive
                     </span>
                   )}
                   {med.needs_verification_warning && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-orange-500/40 bg-orange-50 dark:bg-orange-950/40 px-2 py-0.5 text-[11px] font-medium text-orange-700 dark:text-orange-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#F8B8BA] dark:border-orange-500/40 bg-[#FEECEC] dark:bg-orange-950/40 px-2 py-0.5 text-[11px] font-medium text-[#B91C1C] dark:text-orange-300">
                       <ShieldAlert className="h-3 w-3" />
                       Verify Product Insert
                     </span>
@@ -254,21 +254,21 @@ export const MedicineProfilesPage: React.FC = () => {
 
               <CardContent className="space-y-3.5 text-xs">
                 <div className="grid grid-cols-3 gap-2.5">
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#DDF5F2] dark:bg-[var(--mt-surface-alt)] border border-[#A8E6DF] dark:border-[var(--mt-border)] p-2.5">
                     <p className="text-[var(--mt-text-subtle)]">Min Limit</p>
-                    <p className="font-mono text-base font-bold text-sky-700 dark:text-violet-300 tabular-nums mt-0.5">
+                    <p className="font-mono text-base font-bold text-[#0F766E] dark:text-violet-300 tabular-nums mt-0.5">
                       {med.min_temperature.toFixed(1)} °C
                     </p>
                   </div>
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#EAF4FF] dark:bg-[var(--mt-surface-alt)] border border-[#BBD9FF] dark:border-[var(--mt-border)] p-2.5">
                     <p className="text-[var(--mt-text-subtle)]">Max Limit</p>
-                    <p className="font-mono text-base font-bold text-sky-700 dark:text-violet-300 tabular-nums mt-0.5">
+                    <p className="font-mono text-base font-bold text-[#4169E1] dark:text-violet-300 tabular-nums mt-0.5">
                       {med.max_temperature.toFixed(1)} °C
                     </p>
                   </div>
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#FFF0E3] dark:bg-[var(--mt-surface-alt)] border border-[#FCD4AF] dark:border-[var(--mt-border)] p-2.5">
                     <p className="text-[var(--mt-text-subtle)]">Warn Margin</p>
-                    <p className="font-mono text-base font-bold text-amber-600 dark:text-amber-300 tabular-nums mt-0.5">
+                    <p className="font-mono text-base font-bold text-[#D97706] dark:text-amber-300 tabular-nums mt-0.5">
                       ±{med.warning_margin.toFixed(1)} °C
                     </p>
                   </div>
@@ -297,7 +297,7 @@ export const MedicineProfilesPage: React.FC = () => {
                     </p>
                   )}
                   {med.bulk_storage_notes && (
-                    <p className="leading-relaxed text-sky-700 dark:text-violet-300">
+                    <p className="leading-relaxed text-[#4169E1] dark:text-violet-300">
                       <span className="font-medium">Bulk Storage Note:</span> {med.bulk_storage_notes}
                     </p>
                   )}

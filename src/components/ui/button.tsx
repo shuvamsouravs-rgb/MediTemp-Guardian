@@ -3,20 +3,20 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/src/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 dark:focus-visible:ring-violet-400/70 disabled:pointer-events-none disabled:opacity-50 shrink-0 cursor-pointer',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl dark:rounded-lg text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4169E1]/60 dark:focus-visible:ring-violet-400/70 disabled:pointer-events-none disabled:opacity-50 shrink-0 cursor-pointer',
   {
     variants: {
       variant: {
         default:
-          'bg-sky-600 text-white hover:bg-sky-700 shadow-sm dark:bg-violet-600 dark:text-white dark:hover:bg-violet-500 dark:shadow-[0_0_20px_-4px_rgba(139,92,246,0.55)] font-semibold',
+          'bg-[#4169E1] text-white hover:bg-[#3154C4] shadow-sm dark:bg-violet-600 dark:text-white dark:hover:bg-violet-500 dark:shadow-[0_0_20px_-4px_rgba(139,92,246,0.55)] font-semibold',
         secondary:
           'bg-[var(--mt-surface-alt)] text-[var(--mt-text)] border border-[var(--mt-border)] hover:bg-[var(--mt-surface-hover)] hover:border-[var(--mt-border-strong)]',
         outline:
           'border border-[var(--mt-border)] bg-transparent text-[var(--mt-text)] hover:bg-[var(--mt-surface-alt)]',
         ghost:
           'text-[var(--mt-text-muted)] hover:bg-[var(--mt-surface-alt)] hover:text-[var(--mt-text)]',
-        destructive: 'bg-red-600 text-white hover:bg-red-500 shadow-sm',
-        warning: 'bg-amber-500 text-slate-950 hover:bg-amber-400 font-semibold shadow-sm',
+        destructive: 'bg-[#E5484D] text-white hover:bg-[#CE363B] dark:bg-red-600 dark:hover:bg-red-500 shadow-sm',
+        warning: 'bg-[#F59E0B] text-[#172554] hover:bg-[#D97706] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 font-semibold shadow-sm',
         success: 'bg-emerald-600 text-white hover:bg-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400 font-semibold shadow-sm',
       },
       size: {

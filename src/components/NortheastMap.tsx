@@ -82,14 +82,14 @@ function getMarkerColors(status: SafetyStatus, gpsStatus?: string): MarkerVisual
 }
 
 function createHubDivIcon(isDark: boolean): L.DivIcon {
-  const bg = isDark ? '#1E1B4B' : '#E0F2FE';
-  const border = isDark ? '#8B5CF6' : '#0284C7';
+  const bg = isDark ? '#1E1B4B' : '#EAF4FF';
+  const border = isDark ? '#8B5CF6' : '#4169E1';
   return L.divIcon({
     className: '',
     iconSize: [14, 14],
     iconAnchor: [7, 7],
     popupAnchor: [0, -8],
-    html: `<div style="width:12px;height:12px;border-radius:3px;transform:rotate(45deg);background-color:${bg};border:2px solid ${border};box-shadow:0 2px 6px rgba(2,132,199,0.35);"></div>`,
+    html: `<div style="width:12px;height:12px;border-radius:3px;transform:rotate(45deg);background-color:${bg};border:2px solid ${border};box-shadow:0 2px 6px rgba(65,105,225,0.35);"></div>`,
   });
 }
 
@@ -118,7 +118,7 @@ function createVehicleDivIcon(code: string, visual: MarkerVisual, isCritical: bo
 function buildHubPopupHtml(hub: NortheastHub): string {
   return `
     <div class="text-xs space-y-1 p-0.5 min-w-[190px]">
-      <div class="font-bold text-sky-700 dark:text-violet-300">${escapeHtml(hub.name)}</div>
+      <div class="font-bold text-[#4169E1] dark:text-violet-300">${escapeHtml(hub.name)}</div>
       <div class="text-slate-600 dark:text-slate-300">
         ${escapeHtml(hub.city)}, ${escapeHtml(hub.district)} · ${escapeHtml(hub.state)}
       </div>
@@ -178,7 +178,7 @@ function buildVehiclePopupHtml({
     ? `<button
          type="button"
          data-inspect-shipment="${escapeHtml(shipment.id)}"
-         class="mt-1.5 w-full py-1.5 px-2.5 rounded-md bg-sky-600 hover:bg-sky-700 dark:bg-violet-600 dark:hover:bg-violet-700 text-white font-semibold text-[11px] cursor-pointer"
+         class="mt-1.5 w-full py-1.5 px-2.5 rounded-md bg-[#4169E1] hover:bg-[#3154C4] dark:bg-violet-600 dark:hover:bg-violet-700 text-white font-semibold text-[11px] cursor-pointer"
        >
          Inspect Shipment &amp; History
        </button>`
@@ -187,7 +187,7 @@ function buildVehiclePopupHtml({
   return `
     <div class="text-xs space-y-1.5 min-w-[235px] p-0.5">
       <div class="flex items-center justify-between gap-2">
-        <span class="font-mono font-bold text-sky-700 dark:text-violet-300">
+        <span class="font-mono font-bold text-[#4169E1] dark:text-violet-300">
           ${escapeHtml(shipment.shipment_code)}
         </span>
         <span
@@ -469,7 +469,7 @@ export const NortheastMap: React.FC<NortheastMapProps> = ({
     routesLayer.clearLayers();
     endpointLayer.clearLayers();
 
-    const plannedStroke = isDark ? '#6366F1' : '#0284C7';
+    const plannedStroke = isDark ? '#6366F1' : '#4169E1';
     const activeIds = new Set<string>();
 
     for (const { entry, evaluation, visual, gpsAgeStale } of evaluatedEntries) {
@@ -576,7 +576,7 @@ export const NortheastMap: React.FC<NortheastMapProps> = ({
   }, [evaluatedEntries, routeMetaMap, isDark, onSelectShipment]);
 
   return (
-    <div className="relative rounded-xl overflow-hidden border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] shadow-[var(--mt-shadow)]">
+    <div className="relative rounded-2xl dark:rounded-xl overflow-hidden border border-[var(--mt-border)] bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] shadow-[var(--mt-shadow)]">
       <div style={{ height }} className="w-full relative isolate">
         <div ref={mapContainerRef} style={{ height, width: '100%' }} className="w-full h-full z-0" />
       </div>
@@ -588,7 +588,7 @@ export const NortheastMap: React.FC<NortheastMapProps> = ({
 
 function MapLegendFooter() {
   return (
-    <div className="bg-[var(--mt-surface-solid)] border-t border-[var(--mt-border)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[var(--mt-text-muted)]">
+    <div className="bg-[#FFFFFF] dark:bg-[var(--mt-surface-solid)] border-t border-[var(--mt-border)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[var(--mt-text-muted)]">
       <div className="flex flex-wrap items-center gap-4">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />

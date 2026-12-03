@@ -207,8 +207,8 @@ export const SettingsPage: React.FC = () => {
     {
       id: 'light',
       label: 'Light Mode',
-      subtitle: 'Medical ice-blue & crisp white daylight theme',
-      icon: <Sun className="h-4 w-4 text-sky-600" />,
+      subtitle: 'Multi-colour healthcare daylight theme',
+      icon: <Sun className="h-4 w-4 text-[#F59E0B]" />,
     },
     {
       id: 'dark',
@@ -257,10 +257,10 @@ export const SettingsPage: React.FC = () => {
                   void saveThemePreference(opt.id);
                   toast.success(`Theme set to ${opt.label}`);
                 }}
-                className={`rounded-xl border p-4 text-left transition-all cursor-pointer flex items-start gap-3 ${
+                className={`rounded-2xl dark:rounded-xl border p-4 text-left transition-all cursor-pointer flex items-start gap-3 ${
                   active
-                    ? 'border-[var(--mt-border-strong)] bg-[var(--mt-accent-soft)] shadow-sm'
-                    : 'border-[var(--mt-border)] bg-[var(--mt-surface-alt)] hover:border-[var(--mt-border-strong)]'
+                    ? 'border-[#4169E1] bg-[#F0EBFF] shadow-sm dark:border-[var(--mt-border-strong)] dark:bg-[var(--mt-accent-soft)]'
+                    : 'border-[var(--mt-border)] bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] hover:border-[#4169E1]/50 dark:hover:border-[var(--mt-border-strong)]'
                 }`}
               >
                 <div className="h-9 w-9 rounded-lg bg-[var(--mt-surface-solid)] border border-[var(--mt-border)] flex items-center justify-center shrink-0">
@@ -297,13 +297,13 @@ export const SettingsPage: React.FC = () => {
                     toast.success('Switched to Mode A: Demo Simulation');
                   }
                 }}
-                className={`rounded-xl border p-4 text-left transition-colors cursor-pointer ${
+                className={`rounded-2xl dark:rounded-xl border p-4 text-left transition-colors cursor-pointer ${
                   isDemo
-                    ? 'border-amber-500/70 bg-amber-50 dark:bg-amber-500/10'
-                    : 'border-[var(--mt-border)] bg-[var(--mt-surface-alt)] hover:border-[var(--mt-border-strong)]'
+                    ? 'border-[#F59E0B]/70 bg-[#FFF0E3] dark:border-amber-500/70 dark:bg-amber-500/10'
+                    : 'border-[var(--mt-border)] bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] hover:border-[var(--mt-border-strong)]'
                 }`}
               >
-                <p className="text-xs font-mono text-amber-600 dark:text-amber-400">MODE A</p>
+                <p className="text-xs font-mono text-[#D97706] dark:text-amber-400">MODE A</p>
                 <p className="text-sm font-semibold text-[var(--mt-text)] mt-1">Demo Mode</p>
                 <p className="text-xs text-[var(--mt-text-muted)] mt-1">
                   Simulated sensor &amp; regional GPS stream explicitly labeled SIMULATED DATA.
@@ -317,13 +317,13 @@ export const SettingsPage: React.FC = () => {
                     toast.success('Switched to Mode B: Live ESP32 IoT');
                   }
                 }}
-                className={`rounded-xl border p-4 text-left transition-colors cursor-pointer ${
+                className={`rounded-2xl dark:rounded-xl border p-4 text-left transition-colors cursor-pointer ${
                   !isDemo
-                    ? 'border-[var(--mt-border-strong)] bg-[var(--mt-accent-soft)]'
-                    : 'border-[var(--mt-border)] bg-[var(--mt-surface-alt)] hover:border-[var(--mt-border-strong)]'
+                    ? 'border-[#4169E1]/70 bg-[#EAF4FF] dark:border-[var(--mt-border-strong)] dark:bg-[var(--mt-accent-soft)]'
+                    : 'border-[var(--mt-border)] bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] hover:border-[var(--mt-border-strong)]'
                 }`}
               >
-                <p className="text-xs font-mono text-[var(--mt-accent-text)]">MODE B</p>
+                <p className="text-xs font-mono text-[#4169E1] dark:text-[var(--mt-accent-text)]">MODE B</p>
                 <p className="text-sm font-semibold text-[var(--mt-text)] mt-1">Live IoT Mode</p>
                 <p className="text-xs text-[var(--mt-text-muted)] mt-1">
                   Accepts authenticated HTTP JSON packets from physical ESP32 + NEO-6M GPS hardware.
@@ -410,7 +410,7 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3.5 space-y-2.5">
+              <div className="rounded-2xl dark:rounded-xl border border-[#BBD9FF] dark:border-[var(--mt-border)] bg-[#EAF4FF]/65 dark:bg-[var(--mt-surface-alt)] p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-[var(--mt-text)] font-medium">
                     Warning / Alarm Time (20s – 2 min)
@@ -458,9 +458,9 @@ export const SettingsPage: React.FC = () => {
                           key={preset.val}
                           type="button"
                           onClick={() => setAlarmRepeat(String(preset.val))}
-                          className={`px-2 py-1 rounded-md text-[11px] font-mono border transition-colors cursor-pointer ${
+                          className={`px-2 py-1 rounded-lg dark:rounded-md text-[11px] font-mono border transition-colors cursor-pointer ${
                             active
-                              ? 'border-[var(--mt-border-strong)] bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] font-semibold'
+                              ? 'border-[#4169E1] bg-[#4169E1] text-white font-semibold dark:border-[var(--mt-border-strong)] dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)]'
                               : 'border-[var(--mt-border)] bg-[var(--mt-surface-solid)] text-[var(--mt-text-muted)] hover:text-[var(--mt-text)]'
                           }`}
                         >
@@ -558,8 +558,8 @@ export const SettingsPage: React.FC = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
-            <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3 flex items-start gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+            <div className="rounded-xl dark:rounded-lg bg-[#E3F8EE] dark:bg-[var(--mt-surface-alt)] border border-[#A7E8CB] dark:border-[var(--mt-border)] p-3 flex items-start gap-2.5">
+              <ShieldCheck className="h-4 w-4 text-[#16A34A] dark:text-emerald-500 shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold text-[var(--mt-text)]">
                   {isSupabaseConfigured
@@ -595,7 +595,7 @@ export const SettingsPage: React.FC = () => {
             {state?.users.map((u) => (
               <div
                 key={u.id}
-                className="rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3 flex flex-col justify-between gap-2"
+                className="rounded-xl dark:rounded-lg border border-[#DCE6F5] dark:border-[var(--mt-border)] bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] p-3 flex flex-col justify-between gap-2"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -699,7 +699,7 @@ export const SettingsPage: React.FC = () => {
           {isAdmin && (
             <form
               onSubmit={handleCreateUser}
-              className="rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-4 space-y-3 text-xs"
+              className="rounded-2xl dark:rounded-xl border border-[#D3C4FF] dark:border-[var(--mt-border)] bg-[#F0EBFF]/55 dark:bg-[var(--mt-surface-alt)] p-4 space-y-3 text-xs"
             >
               <p className="font-semibold text-[var(--mt-text)] flex items-center gap-1.5">
                 <UserPlus className="h-3.5 w-3.5 text-[var(--mt-accent-text)]" />

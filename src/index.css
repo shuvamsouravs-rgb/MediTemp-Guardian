@@ -7,32 +7,32 @@
     --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-    /* LIGHT MODE — Medical Ice-Blue & White Cold-Chain Palette */
-    --mt-bg: #F3F8FF;
-    --mt-bg-radial: radial-gradient(circle at 12% 0%, rgba(14, 165, 233, 0.14), transparent 44%), radial-gradient(circle at 92% 8%, rgba(6, 182, 212, 0.11), transparent 40%), linear-gradient(180deg, #F8FBFF 0%, #EEF6FF 100%);
-    --mt-surface: rgba(255, 255, 255, 0.88);
+    /* DAY MODE — Multi-Colour Healthcare-Tech Cold-Chain Palette */
+    --mt-bg: #FFF9F0;
+    --mt-bg-radial: radial-gradient(circle at 10% 0%, rgba(65, 105, 225, 0.10), transparent 45%), radial-gradient(circle at 90% 8%, rgba(124, 58, 237, 0.08), transparent 42%), radial-gradient(circle at 50% 100%, rgba(13, 148, 136, 0.07), transparent 46%), linear-gradient(180deg, #FFF9F0 0%, #F7FAFF 54%, #FFF9F0 100%);
+    --mt-surface: rgba(255, 255, 255, 0.94);
     --mt-surface-solid: #FFFFFF;
-    --mt-surface-alt: #EAF3FE;
-    --mt-surface-hover: #E0EEFD;
-    --mt-border: #C7DDF6;
-    --mt-border-strong: #9EC5EF;
-    --mt-text: #0B1E3B;
+    --mt-surface-alt: #EAF4FF;
+    --mt-surface-hover: #E1EEFF;
+    --mt-border: #D9E4F5;
+    --mt-border-strong: #B6CAE8;
+    --mt-text: #172554;
     --mt-text-muted: #475569;
     --mt-text-subtle: #64748B;
-    --mt-accent: #0284C7;
-    --mt-accent-2: #06B6D4;
-    --mt-accent-soft: rgba(2, 132, 199, 0.12);
-    --mt-accent-text: #0369A1;
-    --mt-accent-cta: #0284C7;
-    --mt-accent-cta-hover: #0369A1;
+    --mt-accent: #4169E1;
+    --mt-accent-2: #0D9488;
+    --mt-accent-soft: #EAF4FF;
+    --mt-accent-text: #274AB3;
+    --mt-accent-cta: #4169E1;
+    --mt-accent-cta-hover: #3154C4;
     --mt-accent-cta-text: #FFFFFF;
-    --mt-shadow: 0 12px 32px -12px rgba(2, 132, 199, 0.14), 0 2px 6px rgba(15, 23, 42, 0.04);
-    --mt-glow: 0 0 0 1px rgba(14, 165, 233, 0.15);
-    --mt-chart-line: #0284C7;
-    --mt-chart-grid: #D8E7F8;
-    --mt-scroll-track: #EAF3FE;
-    --mt-scroll-thumb: #9EC5EF;
-    --mt-scroll-thumb-hover: #60A5FA;
+    --mt-shadow: 0 10px 28px -12px rgba(23, 37, 84, 0.11), 0 2px 8px -2px rgba(23, 37, 84, 0.05);
+    --mt-glow: 0 0 0 1px rgba(65, 105, 225, 0.14);
+    --mt-chart-line: #4169E1;
+    --mt-chart-grid: #E2E8F5;
+    --mt-scroll-track: #FFF9F0;
+    --mt-scroll-thumb: #C5D5EE;
+    --mt-scroll-thumb-hover: #94B0DF;
   }
 
   .dark {
@@ -90,7 +90,7 @@
 /* Cold-chain geometric frost / telemetry lattice background helper */
 .cold-chain-lattice {
   background-image:
-    radial-gradient(circle at 1px 1px, rgba(14, 165, 233, 0.14) 1px, transparent 0);
+    radial-gradient(circle at 1px 1px, rgba(65, 105, 225, 0.11) 1px, transparent 0);
   background-size: 24px 24px;
 }
 
@@ -130,6 +130,10 @@
   color: var(--mt-text) !important;
   border: 1px solid var(--mt-border);
   box-shadow: var(--mt-shadow);
+}
+
+html:not(.dark) .leaflet-popup-content-wrapper {
+  border-radius: 16px !important;
 }
 
 .leaflet-popup-close-button {

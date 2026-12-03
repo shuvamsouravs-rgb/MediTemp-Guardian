@@ -232,10 +232,10 @@ export const ShipmentsPage: React.FC = () => {
           <button
             key={st}
             onClick={() => setStatusFilter(st)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl dark:rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               statusFilter === st
-                ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
-                : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
+                ? 'bg-[#4169E1] text-white border border-[#4169E1] shadow-sm dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)] dark:border-[var(--mt-border-strong)] dark:shadow-none'
+                : 'bg-[#FFFFFF] text-[#475569] border border-[#DCE6F5] hover:bg-[#EAF4FF] hover:text-[#172554] dark:bg-[var(--mt-surface)] dark:text-[var(--mt-text-muted)] dark:border-[var(--mt-border)] dark:hover:bg-[var(--mt-surface)] dark:hover:text-[var(--mt-text)]'
             }`}
           >
             {st === 'ALL' ? 'All Shipments' : st}
@@ -253,15 +253,15 @@ export const ShipmentsPage: React.FC = () => {
 
           const statusTextColor =
             shp.status === 'Alert'
-              ? 'text-red-600 dark:text-red-400'
+              ? 'text-[#E5484D] dark:text-red-400'
               : shp.status === 'In Transit'
-              ? 'text-[var(--mt-accent-text)]'
+              ? 'text-[#4169E1] dark:text-[var(--mt-accent-text)]'
               : shp.status === 'Completed' || shp.status === 'Delivered'
-              ? 'text-emerald-600 dark:text-emerald-400'
+              ? 'text-[#0F766E] dark:text-emerald-400'
               : 'text-[var(--mt-text-muted)]';
 
           return (
-            <Card key={shp.id} className={isCurrent ? 'border-[var(--mt-border-strong)] ring-1 ring-sky-500/20 dark:ring-violet-500/25' : ''}>
+            <Card key={shp.id} className={isCurrent ? 'border-[#4169E1]/65 dark:border-[var(--mt-border-strong)] ring-1 ring-[#4169E1]/20 dark:ring-violet-500/25' : ''}>
               <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -283,12 +283,12 @@ export const ShipmentsPage: React.FC = () => {
                       )}
                     </div>
                     <CardTitle className="mt-1 flex items-center gap-2">
-                      <Truck className="h-4 w-4 text-[var(--mt-accent-text)] shrink-0" />
+                      <Truck className="h-4 w-4 text-[#4169E1] dark:text-[var(--mt-accent-text)] shrink-0" />
                       <span>{shp.origin} → {shp.destination}</span>
                     </CardTitle>
                     {(shp.origin_state || shp.destination_state) && (
                       <p className="text-[11px] text-[var(--mt-text-subtle)] mt-1 flex items-center gap-1.5">
-                        <MapPin className="h-3 w-3 text-teal-600 dark:text-teal-400 shrink-0" />
+                        <MapPin className="h-3 w-3 text-[#0D9488] dark:text-teal-400 shrink-0" />
                         <span>
                           {shp.origin_district ? `${shp.origin_district}, ` : ''}
                           {shp.origin_state ?? 'Odisha'} →{' '}
@@ -309,7 +309,7 @@ export const ShipmentsPage: React.FC = () => {
 
               <CardContent className="space-y-4 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div>
+                  <div className="rounded-xl dark:rounded-none bg-[#EAF4FF]/65 dark:bg-transparent border border-[#DCE6F5] dark:border-0 p-2.5 dark:p-0">
                     <p className="text-[var(--mt-text-subtle)]">Driver &amp; Vehicle</p>
                     <p className="text-[var(--mt-text)] font-medium mt-0.5">
                       {shp.driver_name} · <span className="font-mono">{shp.vehicle_id}</span>
@@ -318,7 +318,7 @@ export const ShipmentsPage: React.FC = () => {
                       <p className="text-[11px] font-mono text-[var(--mt-text-subtle)] mt-0.5">{shp.driver_phone}</p>
                     )}
                   </div>
-                  <div>
+                  <div className="rounded-xl dark:rounded-none bg-[#FFF9F0]/85 dark:bg-transparent border border-[#F3E2C7] dark:border-0 p-2.5 dark:p-0">
                     <p className="text-[var(--mt-text-subtle)]">ESP32 Unit &amp; Excursions</p>
                     <p className="text-[var(--mt-text)] font-mono mt-0.5">
                       {shp.device_id} · {excCount} excursion{excCount === 1 ? '' : 's'}
@@ -327,7 +327,7 @@ export const ShipmentsPage: React.FC = () => {
                       Started: {shp.start_time ? formatISTDateTime(shp.start_time) : 'Scheduled'}
                     </p>
                   </div>
-                  <div>
+                  <div className="rounded-xl dark:rounded-none bg-[#F0EBFF]/65 dark:bg-transparent border border-[#E0D6FF] dark:border-0 p-2.5 dark:p-0">
                     <p className="text-[var(--mt-text-subtle)]">GPS Link</p>
                     <p className="text-[var(--mt-text)] font-mono mt-0.5 flex items-center gap-1">
                       <Navigation className="h-3 w-3 text-[var(--mt-accent-text)]" />

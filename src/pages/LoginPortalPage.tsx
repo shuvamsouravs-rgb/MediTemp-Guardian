@@ -113,7 +113,7 @@ export const LoginPortalPage: React.FC = () => {
         {/* Top Brand & Regional Context */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--mt-border)] pb-6">
           <div className="flex items-center gap-3.5">
-            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-500 dark:from-violet-600 dark:to-purple-500 flex items-center justify-center text-white shadow-[0_0_20px_rgba(2,132,199,0.28)] dark:shadow-[0_0_22px_rgba(139,92,246,0.45)] shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#172554] via-[#4169E1] to-[#6366F1] dark:from-violet-600 dark:to-purple-500 flex items-center justify-center text-white shadow-[0_8px_22px_-6px_rgba(65,105,225,0.45)] dark:shadow-[0_0_22px_rgba(139,92,246,0.45)] shrink-0">
               <ShieldCheck className="h-6 w-6 stroke-[2.2]" />
             </div>
             <div>
@@ -121,7 +121,7 @@ export const LoginPortalPage: React.FC = () => {
                 <h1 className="text-2xl font-bold font-display text-[var(--mt-text)] tracking-tight">
                   MediTemp Guardian
                 </h1>
-                <Snowflake className="h-4 w-4 text-sky-500 dark:text-violet-400 shrink-0" />
+                <Snowflake className="h-4 w-4 text-[#4169E1] dark:text-violet-400 shrink-0" />
               </div>
               <p className="text-xs sm:text-sm text-[var(--mt-text-muted)]">
                 Eastern India Pharmaceutical Cold-Chain Telemetry &amp; GPS Tracking Platform
@@ -131,7 +131,7 @@ export const LoginPortalPage: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2 text-xs text-[var(--mt-text-muted)] font-mono">
-              <MapPin className="h-4 w-4 text-sky-600 dark:text-violet-400 shrink-0" />
+              <MapPin className="h-4 w-4 text-[#4169E1] dark:text-violet-400 shrink-0" />
               <span>Eastern India (4 States) · IST (DD/MM/YYYY) · Auth Required</span>
             </div>
 
@@ -139,7 +139,7 @@ export const LoginPortalPage: React.FC = () => {
               type="button"
               onClick={handleToggleTheme}
               aria-label="Toggle Light and Dark Theme"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-1.5 text-xs font-medium text-[var(--mt-text)] hover:bg-[var(--mt-surface-hover)] cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--mt-border)] bg-[#EAF4FF] dark:bg-[var(--mt-surface)] px-3 py-1.5 text-xs font-medium text-[var(--mt-text)] hover:bg-[#DCEBFF] dark:hover:bg-[var(--mt-surface-hover)] cursor-pointer transition-colors"
             >
               {resolvedTheme === 'dark' ? (
                 <>
@@ -148,7 +148,7 @@ export const LoginPortalPage: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <Moon className="h-3.5 w-3.5 text-sky-600" />
+                  <Moon className="h-3.5 w-3.5 text-[#4169E1]" />
                   <span>Dark Mode</span>
                 </>
               )}
@@ -159,7 +159,7 @@ export const LoginPortalPage: React.FC = () => {
         {error && (
           <div
             role="alert"
-            className="rounded-xl border border-red-500/50 bg-red-50 dark:bg-red-950/45 p-3.5 text-xs text-red-700 dark:text-red-200"
+            className="rounded-xl border border-[#F8B8BA] bg-[#FEECEC] dark:border-red-500/50 dark:bg-red-950/45 p-3.5 text-xs text-[#E5484D] dark:text-red-200"
           >
             {error}
           </div>
@@ -169,9 +169,9 @@ export const LoginPortalPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           <div className="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Portal A: Driver Portal */}
-            <Card className="flex flex-col justify-between border-sky-500/30 dark:border-violet-500/35">
+            <Card className="flex flex-col justify-between bg-[#EAF4FF] border-[#BBD9FF] dark:bg-[var(--mt-surface)] dark:border-violet-500/35">
               <CardHeader className="pb-3">
-                <div className="flex items-center gap-2 text-xs font-mono text-sky-600 dark:text-violet-300">
+                <div className="flex items-center gap-2 text-xs font-mono text-[#4169E1] dark:text-violet-300">
                   <Truck className="h-4 w-4" />
                   <span>PORTAL A · MOBILE-FIRST</span>
                 </div>
@@ -181,17 +181,17 @@ export const LoginPortalPage: React.FC = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3 text-xs text-[var(--mt-text-muted)]">
-                <div className="space-y-2 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3.5">
+                <div className="space-y-2 rounded-xl border border-[#CBE1FF] bg-[#FFFFFF]/90 dark:border-[var(--mt-border)] dark:bg-[var(--mt-surface-alt)] p-3.5">
                   <p className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-sky-600 dark:text-violet-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-[#4169E1] dark:text-violet-400 shrink-0 mt-0.5" />
                     <span>Large live °C gauge with Green / Orange / Red / Gray safety states</span>
                   </p>
                   <p className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-sky-600 dark:text-violet-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-[#4169E1] dark:text-violet-400 shrink-0 mt-0.5" />
                     <span>20-second repeating excursion alarm &amp; one-tap ESP32 acknowledgment</span>
                   </p>
                   <p className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-sky-600 dark:text-violet-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-[#4169E1] dark:text-violet-400 shrink-0 mt-0.5" />
                     <span>Offline weak-network queue, OpenStreetMap + OSRM route GPS, authority hotline &amp; issue reporting</span>
                   </p>
                 </div>
@@ -202,9 +202,9 @@ export const LoginPortalPage: React.FC = () => {
             </Card>
 
             {/* Portal B: Organization Authority Portal */}
-            <Card className="flex flex-col justify-between border-cyan-500/35 dark:border-purple-500/35">
+            <Card className="flex flex-col justify-between bg-[#DDF5F2] border-[#A8E6DF] dark:bg-[var(--mt-surface)] dark:border-purple-500/35">
               <CardHeader className="pb-3">
-                <div className="flex items-center gap-2 text-xs font-mono text-cyan-600 dark:text-purple-300">
+                <div className="flex items-center gap-2 text-xs font-mono text-[#0D9488] dark:text-purple-300">
                   <Building2 className="h-4 w-4" />
                   <span>PORTAL B · COMMAND CENTER</span>
                 </div>
@@ -214,17 +214,17 @@ export const LoginPortalPage: React.FC = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3 text-xs text-[var(--mt-text-muted)]">
-                <div className="space-y-2 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3.5">
+                <div className="space-y-2 rounded-xl border border-[#BCEBE5] bg-[#FFFFFF]/90 dark:border-[var(--mt-border)] dark:bg-[var(--mt-surface-alt)] p-3.5">
                   <p className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-purple-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-[#0D9488] dark:text-purple-400 shrink-0 mt-0.5" />
                     <span>OpenStreetMap + OSRM GPS tracking with Green / Orange / Red / Gray markers &amp; trails</span>
                   </p>
                   <p className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-purple-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-[#0D9488] dark:text-purple-400 shrink-0 mt-0.5" />
                     <span>Live alert queue, driver acknowledgments, excursion timers &amp; CSV/print audits</span>
                   </p>
                   <p className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-purple-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-[#0D9488] dark:text-purple-400 shrink-0 mt-0.5" />
                     <span>ESP32 + OLED device tokens, 11 vaccine storage profiles &amp; user provisioning</span>
                   </p>
                 </div>
@@ -236,13 +236,13 @@ export const LoginPortalPage: React.FC = () => {
           </div>
 
           {/* Mandatory Credential Sign-In */}
-          <Card className="lg:col-span-5 flex flex-col justify-between border-[var(--mt-border-strong)]">
+          <Card className="lg:col-span-5 flex flex-col justify-between bg-[#FFFFFF] dark:bg-[var(--mt-surface)] border-[var(--mt-border-strong)]">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 {mode === 'setup_token' ? (
-                  <KeyRound className="h-4 w-4 text-sky-600 dark:text-violet-400" />
+                  <KeyRound className="h-4 w-4 text-[#4169E1] dark:text-violet-400" />
                 ) : (
-                  <Lock className="h-4 w-4 text-sky-600 dark:text-violet-400" />
+                  <Lock className="h-4 w-4 text-[#4169E1] dark:text-violet-400" />
                 )}
                 {mode === 'setup_token'
                   ? 'One-Time Account Setup / Password Reset'
@@ -405,7 +405,7 @@ export const LoginPortalPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3 text-[11px] text-[var(--mt-text-muted)] leading-relaxed">
+              <div className="rounded-xl dark:rounded-lg bg-[#F0EBFF] border-[#D3C4FF] dark:bg-[var(--mt-surface-alt)] border dark:border-[var(--mt-border)] p-3 text-[11px] text-[#172554]/80 dark:text-[var(--mt-text-muted)] leading-relaxed">
                 System access, API telemetry, and real-time WebSocket feeds remain disabled until authentication succeeds. Provisioned accounts are prompted to set a personal password on first sign-in.
               </div>
             </CardContent>

@@ -32,13 +32,13 @@ export const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-solid)] p-6 text-[var(--mt-text)] shadow-2xl focus:outline-none max-h-[90vh] overflow-y-auto',
+        'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl dark:rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-solid)] p-6 text-[var(--mt-text)] shadow-2xl focus:outline-none max-h-[90vh] overflow-y-auto',
         className
       )}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-md p-1.5 text-[var(--mt-text-muted)] hover:bg-[var(--mt-surface-alt)] hover:text-[var(--mt-text)] focus:outline-none focus:ring-2 focus:ring-sky-500 dark:focus:ring-violet-400 cursor-pointer">
+      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-md p-1.5 text-[var(--mt-text-muted)] hover:bg-[var(--mt-surface-alt)] hover:text-[var(--mt-text)] focus:outline-none focus:ring-2 focus:ring-[#4169E1] dark:focus:ring-violet-400 cursor-pointer">
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>

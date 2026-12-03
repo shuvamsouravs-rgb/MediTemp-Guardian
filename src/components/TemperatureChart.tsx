@@ -33,14 +33,14 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
 
-  const lineColor = isDark ? '#A855F7' : '#0284C7';
-  const activeDotFill = isDark ? '#C084FC' : '#06B6D4';
+  const lineColor = isDark ? '#A855F7' : '#4169E1';
+  const activeDotFill = isDark ? '#C084FC' : '#7C3AED';
   const activeDotStroke = isDark ? '#07091B' : '#FFFFFF';
-  const gridColor = isDark ? '#25224D' : '#D8E7F8';
-  const axisTickColor = isDark ? '#94A3B8' : '#475569';
+  const gridColor = isDark ? '#25224D' : '#E2E8F5';
+  const axisTickColor = isDark ? '#94A3B8' : '#172554';
   const tooltipBg = isDark ? '#10122E' : '#FFFFFF';
-  const tooltipBorder = isDark ? '#473E8F' : '#C7DDF6';
-  const tooltipText = isDark ? '#F1F5F9' : '#0B1E3B';
+  const tooltipBorder = isDark ? '#473E8F' : '#C5D5EE';
+  const tooltipText = isDark ? '#F1F5F9' : '#172554';
 
   const minTemp = medicine?.min_temperature ?? 2.0;
   const maxTemp = medicine?.max_temperature ?? 8.0;
@@ -100,12 +100,16 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
               <span className="h-0.5 w-4 inline-block" style={{ backgroundColor: lineColor }} />
               Measured Temp
             </span>
+            <span className="inline-flex items-center gap-1.5 dark:hidden">
+              <span className="h-2.5 w-2.5 rounded-xs inline-block bg-[#0D9488]/25 border border-[#0D9488]/50" />
+              Safe Corridor
+            </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 border-t border-dashed border-red-500 inline-block" />
+              <span className="h-0.5 w-4 border-t border-dashed border-[#E5484D] dark:border-red-500 inline-block" />
               Critical Limits ({minTemp.toFixed(1)}°C / {maxTemp.toFixed(1)}°C)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 border-t border-dotted border-amber-500 inline-block" />
+              <span className="h-0.5 w-4 border-t border-dotted border-[#F59E0B] dark:border-amber-500 inline-block" />
               Warning Thresholds
             </span>
           </div>
@@ -169,30 +173,35 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
               />
 
               {/* Subtle safe corridor shading */}
-              <ReferenceArea y1={minTemp} y2={maxTemp} fill="#10B981" fillOpacity={isDark ? 0.06 : 0.08} />
+              <ReferenceArea
+                y1={minTemp}
+                y2={maxTemp}
+                fill={isDark ? '#10B981' : '#0D9488'}
+                fillOpacity={isDark ? 0.06 : 0.09}
+              />
 
               {/* Critical Min / Max limits */}
               <ReferenceLine
                 y={maxTemp}
-                stroke="#EF4444"
+                stroke={isDark ? '#EF4444' : '#E5484D'}
                 strokeDasharray="5 4"
                 strokeWidth={1.5}
                 label={{
                   value: `Max ${maxTemp.toFixed(1)}°C`,
                   position: 'insideTopRight',
-                  fill: isDark ? '#F87171' : '#DC2626',
+                  fill: isDark ? '#F87171' : '#E5484D',
                   fontSize: 10,
                 }}
               />
               <ReferenceLine
                 y={minTemp}
-                stroke="#EF4444"
+                stroke={isDark ? '#EF4444' : '#E5484D'}
                 strokeDasharray="5 4"
                 strokeWidth={1.5}
                 label={{
                   value: `Min ${minTemp.toFixed(1)}°C`,
                   position: 'insideBottomRight',
-                  fill: isDark ? '#F87171' : '#DC2626',
+                  fill: isDark ? '#F87171' : '#E5484D',
                   fontSize: 10,
                 }}
               />

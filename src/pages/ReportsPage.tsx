@@ -251,39 +251,39 @@ export const ReportsPage: React.FC = () => {
 
           {/* Recorded Statistics Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-            <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+            <div className="rounded-xl dark:rounded-lg bg-[#EAF4FF] dark:bg-[var(--mt-surface-alt)] border border-[#BBD9FF] dark:border-[var(--mt-border)] p-3">
               <p className="text-[var(--mt-text-subtle)]">Min Temp</p>
-              <p className="font-mono text-lg font-bold text-[var(--mt-text)] tabular-nums mt-0.5">
+              <p className="font-mono text-lg font-bold text-[#172554] dark:text-[var(--mt-text)] tabular-nums mt-0.5">
                 {summary.lowestTemperature !== null ? `${summary.lowestTemperature.toFixed(1)}°C` : '—'}
               </p>
             </div>
-            <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+            <div className="rounded-xl dark:rounded-lg bg-[#FFF0E3] dark:bg-[var(--mt-surface-alt)] border border-[#FCD4AF] dark:border-[var(--mt-border)] p-3">
               <p className="text-[var(--mt-text-subtle)]">Max Temp</p>
-              <p className="font-mono text-lg font-bold text-[var(--mt-text)] tabular-nums mt-0.5">
+              <p className="font-mono text-lg font-bold text-[#172554] dark:text-[var(--mt-text)] tabular-nums mt-0.5">
                 {summary.highestTemperature !== null ? `${summary.highestTemperature.toFixed(1)}°C` : '—'}
               </p>
             </div>
-            <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+            <div className="rounded-xl dark:rounded-lg bg-[#F0EBFF] dark:bg-[var(--mt-surface-alt)] border border-[#D3C4FF] dark:border-[var(--mt-border)] p-3">
               <p className="text-[var(--mt-text-subtle)]">Average Temp</p>
-              <p className="font-mono text-lg font-bold text-[var(--mt-accent-text)] tabular-nums mt-0.5">
+              <p className="font-mono text-lg font-bold text-[#4169E1] dark:text-[var(--mt-accent-text)] tabular-nums mt-0.5">
                 {avgTemp !== null ? `${avgTemp.toFixed(1)}°C` : '—'}
               </p>
             </div>
-            <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+            <div className="rounded-xl dark:rounded-lg bg-[#FFF9F0] dark:bg-[var(--mt-surface-alt)] border border-[#F5D0A9] dark:border-[var(--mt-border)] p-3">
               <p className="text-[var(--mt-text-subtle)]">Excursions</p>
-              <p className="font-mono text-lg font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
+              <p className="font-mono text-lg font-bold text-[#D97706] dark:text-amber-400 tabular-nums mt-0.5">
                 {summary.excursionCount}
               </p>
             </div>
-            <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+            <div className="rounded-xl dark:rounded-lg bg-[#FEECEC] dark:bg-[var(--mt-surface-alt)] border border-[#F8B8BA] dark:border-[var(--mt-border)] p-3">
               <p className="text-[var(--mt-text-subtle)]">Time Above Max</p>
-              <p className="font-mono text-lg font-bold text-red-600 dark:text-red-400 tabular-nums mt-0.5">
+              <p className="font-mono text-lg font-bold text-[#E5484D] dark:text-red-400 tabular-nums mt-0.5">
                 {formatDuration(summary.timeAboveMaxSeconds)}
               </p>
             </div>
-            <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+            <div className="rounded-xl dark:rounded-lg bg-[#DDF5F2] dark:bg-[var(--mt-surface-alt)] border border-[#A8E6DF] dark:border-[var(--mt-border)] p-3">
               <p className="text-[var(--mt-text-subtle)]">Time Below Min</p>
-              <p className="font-mono text-lg font-bold text-red-600 dark:text-red-400 tabular-nums mt-0.5">
+              <p className="font-mono text-lg font-bold text-[#E5484D] dark:text-red-400 tabular-nums mt-0.5">
                 {formatDuration(summary.timeBelowMinSeconds)}
               </p>
             </div>
@@ -299,13 +299,13 @@ export const ReportsPage: React.FC = () => {
           <div>
             <h4 className="text-xs font-semibold text-[var(--mt-text)] mb-2">Excursion Events Summary (IST)</h4>
             {shipmentExcursions.length === 0 ? (
-              <p className="text-xs text-emerald-700 dark:text-emerald-400 rounded-lg border border-emerald-500/35 bg-emerald-50 dark:bg-emerald-500/10 p-3">
+              <p className="text-xs text-[#14532D] dark:text-emerald-400 rounded-xl dark:rounded-lg border border-[#A7E8CB] dark:border-emerald-500/35 bg-[#E3F8EE] dark:bg-emerald-500/10 p-3">
                 Zero excursion events recorded for this shipment.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[var(--mt-border)]">
+              <div className="overflow-x-auto rounded-xl dark:rounded-lg border border-[var(--mt-border)]">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[var(--mt-surface-alt)] text-[var(--mt-text-muted)] border-b border-[var(--mt-border)]">
+                  <thead className="bg-[#EAF4FF]/70 dark:bg-[var(--mt-surface-alt)] text-[var(--mt-text-muted)] border-b border-[var(--mt-border)]">
                     <tr>
                       <th className="px-3 py-2.5 font-medium">Direction</th>
                       <th className="px-3 py-2.5 font-medium">Start Time (IST)</th>
@@ -340,9 +340,9 @@ export const ReportsPage: React.FC = () => {
           {shipmentAlerts.length > 0 && (
             <div>
               <h4 className="text-xs font-semibold text-[var(--mt-text)] mb-2">Alarm &amp; Driver Acknowledgment Audit</h4>
-              <div className="overflow-x-auto rounded-lg border border-[var(--mt-border)]">
+              <div className="overflow-x-auto rounded-xl dark:rounded-lg border border-[var(--mt-border)]">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[var(--mt-surface-alt)] text-[var(--mt-text-muted)] border-b border-[var(--mt-border)]">
+                  <thead className="bg-[#EAF4FF]/70 dark:bg-[var(--mt-surface-alt)] text-[var(--mt-text-muted)] border-b border-[var(--mt-border)]">
                     <tr>
                       <th className="px-3 py-2 font-medium">Alert Type</th>
                       <th className="px-3 py-2 font-medium">Triggered (IST)</th>

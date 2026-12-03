@@ -299,19 +299,19 @@ void loop() {
 
               <CardContent className="space-y-4 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#EAF4FF] dark:bg-[var(--mt-surface-alt)] border border-[#BBD9FF] dark:border-[var(--mt-border)] p-2.5">
                     <p className="text-[var(--mt-text-subtle)]">Current Reading</p>
-                    <p className="font-mono text-base font-bold text-[var(--mt-text)] tabular-nums mt-0.5">
+                    <p className="font-mono text-base font-bold text-[#172554] dark:text-[var(--mt-text)] tabular-nums mt-0.5">
                       {dev.sensor_connected && dev.current_temperature !== null
                         ? `${dev.current_temperature.toFixed(1)} °C`
                         : '—'}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#FFF9F0] dark:bg-[var(--mt-surface-alt)] border border-[#F3E2C7] dark:border-[var(--mt-border)] p-2.5">
                     <p className="text-[var(--mt-text-subtle)]">IP Address</p>
                     <p className="font-mono text-[var(--mt-text)] mt-1 truncate">{dev.ip_address || 'Unassigned'}</p>
                   </div>
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#F0EBFF] dark:bg-[var(--mt-surface-alt)] border border-[#D3C4FF] dark:border-[var(--mt-border)] p-2.5">
                     <p className="text-[var(--mt-text-subtle)]">Last Seen (IST)</p>
                     <p className="font-mono text-[var(--mt-text)] mt-1 tabular-nums">
                       {dev.last_seen ? formatISTTime(dev.last_seen) : 'Never'}
@@ -321,18 +321,18 @@ void loop() {
 
                 {/* OLED Display & Network Link Readout */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#DDF5F2] dark:bg-[var(--mt-surface-alt)] border border-[#A8E6DF] dark:border-[var(--mt-border)] p-2.5">
                     <span className="text-[var(--mt-text-subtle)] flex items-center gap-1.5 font-medium">
-                      <Monitor className="h-3.5 w-3.5 text-[var(--mt-accent-text)]" />
+                      <Monitor className="h-3.5 w-3.5 text-[#0F766E] dark:text-[var(--mt-accent-text)]" />
                       SSD1306 OLED Status
                     </span>
                     <p className="font-mono text-[var(--mt-text)] mt-1 truncate">
                       {dev.oled_status || 'Active Telemetry Screen'}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] border border-[#DCE6F5] dark:border-[var(--mt-border)] p-2.5">
                     <span className="text-[var(--mt-text-subtle)] flex items-center gap-1.5 font-medium">
-                      <Wifi className="h-3.5 w-3.5 text-[var(--mt-accent-text)]" />
+                      <Wifi className="h-3.5 w-3.5 text-[#4169E1] dark:text-[var(--mt-accent-text)]" />
                       Network Link Status
                     </span>
                     <p className="font-mono text-[var(--mt-text)] mt-1 truncate">
@@ -342,10 +342,10 @@ void loop() {
                 </div>
 
                 {/* UART GPS Module Telemetry */}
-                <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3 space-y-1.5">
+                <div className="rounded-xl dark:rounded-lg bg-[#EAF4FF]/65 dark:bg-[var(--mt-surface-alt)] border border-[#BBD9FF] dark:border-[var(--mt-border)] p-3 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[var(--mt-text-subtle)] flex items-center gap-1.5 font-medium">
-                      <Navigation className="h-3.5 w-3.5 text-[var(--mt-accent-text)]" />
+                      <Navigation className="h-3.5 w-3.5 text-[#4169E1] dark:text-[var(--mt-accent-text)]" />
                       UART GPS Module (NEO-6M)
                     </span>
                     <span className={`font-mono font-semibold ${gpsStatusColor}`}>{gpsStatusLabel}</span>
@@ -520,42 +520,42 @@ void loop() {
             </TabsList>
 
             <TabsContent value="endpoints" className="space-y-3 text-xs">
-              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3 font-mono space-y-2">
+              <div className="rounded-xl dark:rounded-lg bg-[#EAF4FF]/65 dark:bg-[var(--mt-surface-alt)] border border-[#BBD9FF] dark:border-[var(--mt-border)] p-3 font-mono space-y-2">
                 <p>
-                  <span className="text-[var(--mt-accent-text)] font-bold">POST</span> {baseOrigin}/api/esp32/telemetry
+                  <span className="text-[#4169E1] dark:text-[var(--mt-accent-text)] font-bold">POST</span> {baseOrigin}/api/esp32/telemetry
                 </p>
                 <p className="text-[var(--mt-text-muted)] font-sans">
                   Ingests temperature + GPS + OLED status + network link + medicine_id, updates excursion tracking, and returns active medicine limits &amp; buzzer state.
                 </p>
               </div>
-              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3 font-mono space-y-2">
+              <div className="rounded-xl dark:rounded-lg bg-[#FEECEC]/70 dark:bg-[var(--mt-surface-alt)] border border-[#F8B8BA] dark:border-[var(--mt-border)] p-3 font-mono space-y-2">
                 <p>
-                  <span className="text-red-600 dark:text-red-400 font-bold">POST</span> {baseOrigin}/api/esp32/alert
+                  <span className="text-[#E5484D] dark:text-red-400 font-bold">POST</span> {baseOrigin}/api/esp32/alert
                 </p>
                 <p className="text-[var(--mt-text-muted)] font-sans">
                   Immediate threshold breach or probe failure report from edge firmware with OLED status and GPS fix.
                 </p>
               </div>
-              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3 font-mono space-y-2">
+              <div className="rounded-xl dark:rounded-lg bg-[#F0EBFF]/70 dark:bg-[var(--mt-surface-alt)] border border-[#D3C4FF] dark:border-[var(--mt-border)] p-3 font-mono space-y-2">
                 <p>
-                  <span className="text-[var(--mt-accent-text)] font-bold">POST</span> {baseOrigin}/api/esp32/sync-batch
+                  <span className="text-[#6D28D9] dark:text-[var(--mt-accent-text)] font-bold">POST</span> {baseOrigin}/api/esp32/sync-batch
                 </p>
                 <p className="text-[var(--mt-text-muted)] font-sans">
                   Uploads buffered readings and local driver hardware acknowledgments recorded during weak-network hill blind spots.
                 </p>
               </div>
-              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3 font-mono space-y-2">
+              <div className="rounded-xl dark:rounded-lg bg-[#E3F8EE]/80 dark:bg-[var(--mt-surface-alt)] border border-[#A7E8CB] dark:border-[var(--mt-border)] p-3 font-mono space-y-2">
                 <p>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">GET</span> {baseOrigin}/api/esp32/config?device_id=MTG-ESP32-001
+                  <span className="text-[#0F766E] dark:text-emerald-400 font-bold">GET</span> {baseOrigin}/api/esp32/config?device_id=MTG-ESP32-001
                 </p>
                 <p className="text-[var(--mt-text-muted)] font-sans">
                   Retrieves assigned shipment, medicine thresholds, regional medicine list, GPS update interval, and warning/alarm repeat interval (20s–2 min).
                 </p>
               </div>
-              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3 font-mono space-y-2">
+              <div className="rounded-xl dark:rounded-lg bg-[#FFF9F0] dark:bg-[var(--mt-surface-alt)] border border-[#F3E2C7] dark:border-[var(--mt-border)] p-3 font-mono space-y-2">
                 <p>
-                  <span className="text-[var(--mt-accent-text)] font-bold">POST</span> {baseOrigin}/api/esp32/heartbeat &nbsp;|&nbsp;{' '}
-                  <span className="text-[var(--mt-accent-text)] font-bold">POST</span> {baseOrigin}/api/esp32/ack
+                  <span className="text-[#4169E1] dark:text-[var(--mt-accent-text)] font-bold">POST</span> {baseOrigin}/api/esp32/heartbeat &nbsp;|&nbsp;{' '}
+                  <span className="text-[#4169E1] dark:text-[var(--mt-accent-text)] font-bold">POST</span> {baseOrigin}/api/esp32/ack
                 </p>
                 <p className="text-[var(--mt-text-muted)] font-sans">
                   Header required on all ESP32 requests:{' '}

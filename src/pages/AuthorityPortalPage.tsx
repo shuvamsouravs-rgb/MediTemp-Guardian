@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
+  AlertTriangle,
   ArrowUpDown,
   CheckCircle2,
   Eye,
@@ -7,10 +9,13 @@ import {
   Gauge,
   MapPin,
   Navigation,
+  Package,
   Phone,
   Search,
   ShieldAlert,
   Truck,
+  Users,
+  WifiOff,
 } from 'lucide-react';
 import { useMediTemp } from '@/src/context/MediTempContext';
 import {
@@ -230,37 +235,77 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
 
       {/* 8 Authority KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[var(--mt-text-subtle)]">Active Shipments</p>
-          <p className="text-2xl font-mono font-bold text-[var(--mt-text)] mt-1 tabular-nums">{kpis.totalActive}</p>
+        <Card className="p-3.5 bg-[#EAF4FF] border-[#BBD9FF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Active Shipments</p>
+            <span className="h-6 w-6 rounded-lg bg-[#FFFFFF]/85 text-[#4169E1] flex items-center justify-center shrink-0 dark:hidden">
+              <Truck className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-[#172554] dark:text-[var(--mt-text)] mt-1 tabular-nums">{kpis.totalActive}</p>
         </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[var(--mt-text-subtle)]">Safe Shipments</p>
-          <p className="text-2xl font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">{kpis.safeCount}</p>
+        <Card className="p-3.5 bg-[#E3F8EE] border-[#A7E8CB] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Safe Shipments</p>
+            <span className="h-6 w-6 rounded-lg bg-[#FFFFFF]/85 text-emerald-600 flex items-center justify-center shrink-0 dark:hidden">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">{kpis.safeCount}</p>
         </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[var(--mt-text-subtle)]">Warnings</p>
-          <p className="text-2xl font-mono font-bold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">{kpis.warnCount}</p>
+        <Card className="p-3.5 bg-[#FFF0E3] border-[#FCD4AF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Warnings</p>
+            <span className="h-6 w-6 rounded-lg bg-[#FFFFFF]/85 text-[#F59E0B] flex items-center justify-center shrink-0 dark:hidden">
+              <AlertTriangle className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-[#D97706] dark:text-amber-400 mt-1 tabular-nums">{kpis.warnCount}</p>
         </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[var(--mt-text-subtle)]">Critical Excursions</p>
-          <p className="text-2xl font-mono font-bold text-red-600 dark:text-red-400 mt-1 tabular-nums">{kpis.critCount}</p>
+        <Card className="p-3.5 bg-[#FEECEC] border-[#F8B8BA] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Critical Excursions</p>
+            <span className="h-6 w-6 rounded-lg bg-[#FFFFFF]/85 text-[#E5484D] flex items-center justify-center shrink-0 dark:hidden">
+              <ShieldAlert className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-[#E5484D] dark:text-red-400 mt-1 tabular-nums">{kpis.critCount}</p>
         </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[var(--mt-text-subtle)]">Offline / Stale Units</p>
-          <p className="text-2xl font-mono font-bold text-[var(--mt-text)] mt-1 tabular-nums">{kpis.offlineDevices}</p>
+        <Card className="p-3.5 bg-[#F0EBFF] border-[#D3C4FF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Offline / Stale Units</p>
+            <span className="h-6 w-6 rounded-lg bg-[#FFFFFF]/85 text-violet-600 flex items-center justify-center shrink-0 dark:hidden">
+              <WifiOff className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-[#172554] dark:text-[var(--mt-text)] mt-1 tabular-nums">{kpis.offlineDevices}</p>
         </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[var(--mt-text-subtle)]">Active Drivers</p>
-          <p className="text-2xl font-mono font-bold text-[var(--mt-accent-text)] mt-1 tabular-nums">{kpis.activeDrivers}</p>
+        <Card className="p-3.5 bg-[#FFF9F0] border-[#F2DFC0] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Active Drivers</p>
+            <span className="h-6 w-6 rounded-lg bg-[#FFFFFF]/90 text-[#4169E1] flex items-center justify-center shrink-0 dark:hidden">
+              <Users className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-[#4169E1] dark:text-[var(--mt-accent-text)] mt-1 tabular-nums">{kpis.activeDrivers}</p>
         </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[var(--mt-text-subtle)]">Delivered</p>
-          <p className="text-2xl font-mono font-bold text-teal-600 dark:text-teal-300 mt-1 tabular-nums">{kpis.deliveredCount}</p>
+        <Card className="p-3.5 bg-[#DDF5F2] border-[#A8E6DF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Delivered</p>
+            <span className="h-6 w-6 rounded-lg bg-[#FFFFFF]/85 text-[#0D9488] flex items-center justify-center shrink-0 dark:hidden">
+              <Activity className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-[#0F766E] dark:text-teal-300 mt-1 tabular-nums">{kpis.deliveredCount}</p>
         </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[var(--mt-text-subtle)]">Doses / Units Transit</p>
-          <p className="text-2xl font-mono font-bold text-[var(--mt-text)] mt-1 tabular-nums">
+        <Card className="p-3.5 bg-[#FFFFFF] border-[#C9D8F0] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Doses / Units Transit</p>
+            <span className="h-6 w-6 rounded-lg bg-[#EAF4FF] text-[#4169E1] flex items-center justify-center shrink-0 dark:hidden">
+              <Package className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-[#172554] dark:text-[var(--mt-text)] mt-1 tabular-nums">
             {kpis.totalMedicineUnits.toLocaleString('en-IN')}
           </p>
         </Card>
@@ -273,10 +318,10 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
             setSelectedState('ALL');
             setFocusedMapShipmentId(null);
           }}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+          className={`px-3 py-1.5 rounded-xl dark:rounded-lg text-xs font-medium cursor-pointer transition-colors ${
             selectedState === 'ALL'
-              ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
-              : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
+              ? 'bg-[#4169E1] text-white border border-[#4169E1] shadow-sm dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)] dark:border-[var(--mt-border-strong)] dark:shadow-none'
+              : 'bg-[#FFFFFF] text-[#172554]/80 border border-[var(--mt-border)] hover:bg-[#EAF4FF] hover:text-[#172554] dark:bg-[var(--mt-surface)] dark:text-[var(--mt-text-muted)] dark:hover:text-[var(--mt-text)]'
           }`}
         >
           All Eastern States
@@ -288,10 +333,10 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
               setSelectedState(st);
               setFocusedMapShipmentId(null);
             }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+            className={`px-3 py-1.5 rounded-xl dark:rounded-lg text-xs font-medium cursor-pointer transition-colors ${
               selectedState === st
-                ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
-                : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
+                ? 'bg-[#4169E1] text-white border border-[#4169E1] shadow-sm dark:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)] dark:border-[var(--mt-border-strong)] dark:shadow-none'
+                : 'bg-[#FFFFFF] text-[#172554]/80 border border-[var(--mt-border)] hover:bg-[#EAF4FF] hover:text-[#172554] dark:bg-[var(--mt-surface)] dark:text-[var(--mt-text-muted)] dark:hover:text-[var(--mt-text)]'
             }`}
           >
             {st}
@@ -301,7 +346,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
 
       {/* Row 2: Eastern India OpenStreetMap Regional View + Authority Alert Queue */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        <Card className="xl:col-span-8 flex flex-col">
+        <Card className="xl:col-span-8 flex flex-col bg-[#FFFFFF] dark:bg-[var(--mt-surface)]">
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -335,11 +380,11 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
         </Card>
 
         {/* Authority Alert & Driver Acknowledgment Queue */}
-        <Card className="xl:col-span-4 flex flex-col">
+        <Card className="xl:col-span-4 flex flex-col bg-[#FFFFFF] dark:bg-[var(--mt-surface)]">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 text-red-500 dark:text-red-400" />
+                <ShieldAlert className="h-4 w-4 text-[#E5484D] dark:text-red-400" />
                 Authority Alert Queue
               </CardTitle>
               {onNavigate && (
@@ -376,22 +421,26 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                 return (
                   <div
                     key={al.id}
-                    className={`rounded-xl border p-3 text-xs space-y-2 ${
-                      isCrit && !al.acknowledged
-                        ? 'bg-red-50 dark:bg-red-950/40 border-red-500/60'
-                        : isWarn && !al.acknowledged
-                        ? 'bg-amber-50 dark:bg-amber-950/25 border-amber-500/45'
-                        : 'bg-[var(--mt-surface-alt)] border-[var(--mt-border)]'
+                    className={`rounded-2xl dark:rounded-xl border p-3 text-xs space-y-2 ${
+                      al.acknowledged
+                        ? 'bg-[#E3F8EE] border-[#A7E8CB] dark:bg-[var(--mt-surface-alt)] dark:border-[var(--mt-border)]'
+                        : isCrit
+                        ? 'bg-[#FEECEC] border-[#F8B8BA] dark:bg-red-950/40 dark:border-red-500/60'
+                        : isWarn
+                        ? 'bg-[#FFF0E3] border-[#FCD4AF] dark:bg-amber-950/25 dark:border-amber-500/45'
+                        : 'bg-[#F0EBFF] border-[#D3C4FF] dark:bg-[var(--mt-surface-alt)] dark:border-[var(--mt-border)]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`font-semibold ${
-                          isCrit
-                            ? 'text-red-700 dark:text-red-300'
+                          al.acknowledged
+                            ? 'text-emerald-800 dark:text-[var(--mt-text)]'
+                            : isCrit
+                            ? 'text-[#E5484D] dark:text-red-300'
                             : isWarn
-                            ? 'text-amber-700 dark:text-amber-300'
-                            : 'text-[var(--mt-text)]'
+                            ? 'text-[#B45309] dark:text-amber-300'
+                            : 'text-violet-700 dark:text-[var(--mt-text)]'
                         }`}
                       >
                         {al.severity} · {shp?.shipment_code ?? al.shipment_id}
@@ -416,7 +465,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                           className={
                             al.acknowledged
                               ? 'text-emerald-700 dark:text-emerald-300 font-medium'
-                              : 'text-red-700 dark:text-red-300 font-semibold'
+                              : 'text-[#E5484D] dark:text-red-300 font-semibold'
                           }
                         >
                           {al.acknowledged
@@ -474,14 +523,14 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
 
       {/* Simulated / Heuristic Fleet Excursion Risk Strip */}
       {topRiskActive.length > 0 && (
-        <Card>
+        <Card className="bg-[#FFF9F0]/90 dark:bg-[var(--mt-surface)]">
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Gauge className="h-4 w-4 text-[var(--mt-accent-text)]" />
+                <Gauge className="h-4 w-4 text-[#4169E1] dark:text-[var(--mt-accent-text)]" />
                 Fleet Excursion Risk Watchlist
               </CardTitle>
-              <span className="rounded-md border border-[var(--mt-border-strong)] bg-[var(--mt-surface-alt)] px-2.5 py-0.5 text-[11px] font-mono text-[var(--mt-text-muted)]">
+              <span className="rounded-md border border-[#D3C4FF] bg-[#F0EBFF] dark:border-[var(--mt-border-strong)] dark:bg-[var(--mt-surface-alt)] px-2.5 py-0.5 text-[11px] font-mono text-[#172554]/80 dark:text-[var(--mt-text-muted)]">
                 Simulated / Heuristic Estimate
               </span>
             </div>
@@ -494,17 +543,17 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
               <div
                 key={shipment.id}
                 onClick={() => setDetailShipment(shipment)}
-                className="rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3.5 space-y-2 cursor-pointer hover:border-[var(--mt-border-strong)] transition-colors"
+                className="rounded-2xl dark:rounded-xl border border-[var(--mt-border)] bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] p-3.5 space-y-2 cursor-pointer hover:border-[var(--mt-border-strong)] shadow-xs dark:shadow-none transition-colors"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono font-bold text-[var(--mt-text)]">{shipment.shipment_code}</span>
                   <span
                     className={`font-mono font-bold px-2 py-0.5 rounded border text-[10px] ${
                       risk.level === 'HIGH'
-                        ? 'border-red-400 text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50'
+                        ? 'border-[#F8B8BA] text-[#E5484D] bg-[#FEECEC] dark:border-red-400 dark:text-red-300 dark:bg-red-950/50'
                         : risk.level === 'ELEVATED'
-                        ? 'border-amber-400 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50'
-                        : 'border-sky-400 text-sky-700 dark:text-violet-300 bg-sky-50 dark:bg-violet-950/50'
+                        ? 'border-[#FCD4AF] text-[#D97706] bg-[#FFF0E3] dark:border-amber-400 dark:text-amber-300 dark:bg-amber-950/50'
+                        : 'border-[#BBD9FF] text-[#4169E1] bg-[#EAF4FF] dark:border-sky-400 dark:text-violet-300 dark:bg-violet-950/50'
                     }`}
                   >
                     {risk.level} · {risk.score}/100
@@ -752,10 +801,10 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
 
       {/* Driver Field Issues Panel */}
       {openIssues.length > 0 && (
-        <Card className="border-amber-500/40">
+        <Card className="border-[#FCD4AF] dark:border-amber-500/40">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Flag className="h-4 w-4 text-amber-500 dark:text-amber-400" />
+              <Flag className="h-4 w-4 text-[#F59E0B] dark:text-amber-400" />
               Open Driver Field Reports ({openIssues.length})
             </CardTitle>
           </CardHeader>
@@ -765,10 +814,10 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
               return (
                 <div
                   key={iss.id}
-                  className="rounded-xl border border-amber-500/35 bg-amber-50 dark:bg-amber-950/20 p-3.5 flex items-start justify-between gap-3"
+                  className="rounded-2xl dark:rounded-xl border border-[#FCD4AF] bg-[#FFF0E3] dark:border-amber-500/35 dark:bg-amber-950/20 p-3.5 flex items-start justify-between gap-3"
                 >
                   <div className="space-y-1">
-                    <p className="font-semibold text-amber-800 dark:text-amber-200">
+                    <p className="font-semibold text-[#B45309] dark:text-amber-200">
                       {iss.category.replaceAll('_', ' ')} · {shp?.shipment_code ?? iss.shipment_id}
                     </p>
                     <p className="text-[var(--mt-text)]">{iss.message}</p>

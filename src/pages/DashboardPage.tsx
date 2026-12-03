@@ -65,40 +65,40 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   const healthTheme =
     evaluation.status === 'SAFE'
       ? {
-          bg: 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-500/40',
+          bg: 'bg-[#E3F8EE] border-[#A7E8CB] dark:bg-emerald-500/10 dark:border-emerald-500/40',
           icon: <ShieldCheck className="h-7 w-7 text-emerald-600 dark:text-emerald-400 shrink-0" />,
           label: 'GREEN — Within configured storage limits',
-          textColor: 'text-emerald-700 dark:text-emerald-300',
+          textColor: 'text-emerald-800 dark:text-emerald-300',
         }
       : evaluation.status === 'WARNING'
       ? {
-          bg: 'bg-amber-50 dark:bg-amber-500/10 border-amber-500/45',
-          icon: <AlertTriangle className="h-7 w-7 text-amber-600 dark:text-amber-400 shrink-0" />,
+          bg: 'bg-[#FFF0E3] border-[#FCD4AF] dark:bg-amber-500/10 dark:border-amber-500/45',
+          icon: <AlertTriangle className="h-7 w-7 text-[#F59E0B] dark:text-amber-400 shrink-0" />,
           label: 'ORANGE — Approaching configured limits',
-          textColor: 'text-amber-700 dark:text-amber-300',
+          textColor: 'text-[#B45309] dark:text-amber-300',
         }
       : evaluation.status === 'CRITICAL'
       ? {
-          bg: 'bg-red-50 dark:bg-red-500/15 border-red-500/60 shadow-[0_0_24px_rgba(239,68,68,0.16)]',
-          icon: <AlertOctagon className="h-7 w-7 text-red-600 dark:text-red-400 shrink-0" />,
+          bg: 'bg-[#FEECEC] border-[#F8B8BA] shadow-[0_8px_24px_-6px_rgba(229,72,77,0.2)] dark:bg-red-500/15 dark:border-red-500/60 dark:shadow-[0_0_24px_rgba(239,68,68,0.16)]',
+          icon: <AlertOctagon className="h-7 w-7 text-[#E5484D] dark:text-red-400 shrink-0" />,
           label: 'RED — Temperature excursion detected',
-          textColor: 'text-red-700 dark:text-red-300',
+          textColor: 'text-[#E5484D] dark:text-red-300',
         }
       : {
-          bg: 'bg-slate-100 dark:bg-slate-800/35 border-slate-400/40',
-          icon: <WifiOff className="h-7 w-7 text-slate-600 dark:text-slate-400 shrink-0" />,
+          bg: 'bg-[#F0EBFF] border-[#D3C4FF] dark:bg-slate-800/35 dark:border-slate-400/40',
+          icon: <WifiOff className="h-7 w-7 text-violet-600 dark:text-slate-400 shrink-0" />,
           label: 'SENSOR ERROR — Sensor signal unavailable',
-          textColor: 'text-slate-700 dark:text-slate-300',
+          textColor: 'text-[#172554] dark:text-slate-300',
         };
 
   const riskBadgeClass =
     heuristicRisk.level === 'HIGH'
-      ? 'bg-red-100 text-red-800 border-red-400 dark:bg-red-950/60 dark:text-red-300 dark:border-red-500/50'
+      ? 'bg-[#FEECEC] text-[#E5484D] border-[#F8B8BA] dark:bg-red-950/60 dark:text-red-300 dark:border-red-500/50'
       : heuristicRisk.level === 'ELEVATED'
-      ? 'bg-amber-100 text-amber-800 border-amber-400 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-500/50'
+      ? 'bg-[#FFF0E3] text-[#B45309] border-[#FCD4AF] dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-500/50'
       : heuristicRisk.level === 'MODERATE'
-      ? 'bg-sky-100 text-sky-800 border-sky-400 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-500/50'
-      : 'bg-emerald-100 text-emerald-800 border-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-500/50';
+      ? 'bg-[#EAF4FF] text-[#4169E1] border-[#BBD9FF] dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-500/50'
+      : 'bg-[#E3F8EE] text-emerald-800 border-[#A7E8CB] dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-500/50';
 
   return (
     <div className="space-y-6">
@@ -106,15 +106,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       {(evaluation.status === 'CRITICAL' || unackCritical.length > 0) && (
         <div
           role="alert"
-          className="rounded-xl border border-red-500/60 bg-red-50 dark:bg-red-950/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_0_24px_rgba(239,68,68,0.18)]"
+          className="rounded-2xl dark:rounded-xl border border-[#F8B8BA] bg-[#FEECEC] dark:border-red-500/60 dark:bg-red-950/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_8px_24px_-8px_rgba(229,72,77,0.22)] dark:shadow-[0_0_24px_rgba(239,68,68,0.18)]"
         >
           <div className="flex items-start gap-3">
-            <ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+            <ShieldAlert className="h-6 w-6 text-[#E5484D] dark:text-red-400 shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-semibold text-red-800 dark:text-red-200">
+              <p className="text-sm font-semibold text-[#9F1239] dark:text-red-200">
                 Critical Temperature Alert — {activeMedicine?.medicine_name ?? 'Cargo'}
               </p>
-              <p className="text-xs text-red-700 dark:text-red-200/85 mt-0.5">{evaluation.driverAction}</p>
+              <p className="text-xs text-[#E5484D] dark:text-red-200/85 mt-0.5">{evaluation.driverAction}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -183,7 +183,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
         {/* Right Column: Shipment Health Indicator + Shipment & Medicine Summaries */}
         <div className="xl:col-span-7 flex flex-col gap-5">
           {/* Shipment Health Indicator */}
-          <div className={`rounded-xl border p-5 transition-colors ${healthTheme.bg}`}>
+          <div className={`rounded-2xl dark:rounded-xl border p-5 transition-colors ${healthTheme.bg}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3.5">
                 {healthTheme.icon}
@@ -199,7 +199,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               </div>
 
               {excursionSummary.activeExcursion && (
-                <div className="shrink-0 rounded-lg bg-red-600 dark:bg-red-950/85 border border-red-400/60 px-4 py-2.5 text-center">
+                <div className="shrink-0 rounded-xl dark:rounded-lg bg-[#E5484D] dark:bg-red-950/85 border border-red-400/60 px-4 py-2.5 text-center">
                   <p className="text-[11px] font-mono text-red-100">ACTIVE EXPOSURE</p>
                   <p className="text-xl font-mono font-bold text-white tabular-nums mt-0.5">
                     {formatDuration(excursionSummary.activeExcursion.duration_seconds)}
@@ -212,11 +212,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           {/* Current Shipment + Selected Medicine Profile Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 flex-1">
             {/* Current Shipment Card */}
-            <Card>
+            <Card className="bg-[#EAF4FF]/65 border-[#C4DCFF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Truck className="h-4 w-4 text-[var(--mt-accent-text)]" />
+                    <Truck className="h-4 w-4 text-[#4169E1] dark:text-[var(--mt-accent-text)]" />
                     <CardTitle>Current Shipment</CardTitle>
                   </div>
                   <button
@@ -267,11 +267,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </Card>
 
             {/* Medicine Profile Card */}
-            <Card>
+            <Card className="bg-[#F0EBFF]/65 border-[#D5C7FF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Thermometer className="h-4 w-4 text-[var(--mt-accent-text)]" />
+                    <Thermometer className="h-4 w-4 text-violet-600 dark:text-[var(--mt-accent-text)]" />
                     <CardTitle>Medicine Profile</CardTitle>
                   </div>
                   <button
@@ -292,22 +292,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] border border-[#D8CAFF] dark:border-[var(--mt-border)] p-2.5">
                     <p className="text-[var(--mt-text-subtle)]">Min Permitted</p>
-                    <p className="font-mono text-base font-semibold text-[var(--mt-accent-text)] tabular-nums mt-0.5">
+                    <p className="font-mono text-base font-semibold text-[#0D9488] dark:text-[var(--mt-accent-text)] tabular-nums mt-0.5">
                       {activeMedicine ? `${activeMedicine.min_temperature.toFixed(1)} °C` : '—'}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                  <div className="rounded-xl dark:rounded-lg bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] border border-[#D8CAFF] dark:border-[var(--mt-border)] p-2.5">
                     <p className="text-[var(--mt-text-subtle)]">Max Permitted</p>
-                    <p className="font-mono text-base font-semibold text-[var(--mt-accent-text)] tabular-nums mt-0.5">
+                    <p className="font-mono text-base font-semibold text-[#4169E1] dark:text-[var(--mt-accent-text)] tabular-nums mt-0.5">
                       {activeMedicine ? `${activeMedicine.max_temperature.toFixed(1)} °C` : '—'}
                     </p>
                   </div>
                 </div>
                 <div className="flex justify-between gap-2 pt-1">
                   <span className="text-[var(--mt-text-subtle)]">Warning Thresholds</span>
-                  <span className="font-mono text-amber-600 dark:text-amber-300 tabular-nums">
+                  <span className="font-mono text-[#D97706] dark:text-amber-300 tabular-nums">
                     ≤ {evaluation.lowWarningThreshold.toFixed(1)}°C / ≥ {evaluation.highWarningThreshold.toFixed(1)}°C
                   </span>
                 </div>
@@ -322,81 +322,87 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
       {/* Row 2: 6 Statistics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        <Card className="p-4">
-          <p className="text-xs text-[var(--mt-text-subtle)]">Current Temperature</p>
-          <p className="text-2xl font-mono font-bold text-[var(--mt-text)] mt-1 tabular-nums">
+        <Card className="p-4 bg-[#EAF4FF] border-[#BBD9FF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <p className="text-xs font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Current Temperature</p>
+          <p className="text-2xl font-mono font-bold text-[#172554] dark:text-[var(--mt-text)] mt-1 tabular-nums">
             {activeDevice?.sensor_connected && activeDevice.current_temperature !== null
               ? `${activeDevice.current_temperature.toFixed(1)} °C`
               : 'Error'}
           </p>
-          <p className="text-[11px] text-[var(--mt-text-subtle)] mt-1">{isDemo ? 'Simulated' : 'ESP32 Live'}</p>
+          <p className="text-[11px] text-[#4169E1] dark:text-[var(--mt-text-subtle)] mt-1">{isDemo ? 'Simulated' : 'ESP32 Live'}</p>
         </Card>
 
-        <Card className="p-4">
-          <p className="text-xs text-[var(--mt-text-subtle)]">Max Recorded</p>
-          <p className="text-2xl font-mono font-bold text-[var(--mt-text)] mt-1 tabular-nums">
+        <Card className="p-4 bg-[#FFF0E3] border-[#FCD4AF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <p className="text-xs font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Max Recorded</p>
+          <p className="text-2xl font-mono font-bold text-[#B45309] dark:text-[var(--mt-text)] mt-1 tabular-nums">
             {excursionSummary.highestTemperature !== null
               ? `${excursionSummary.highestTemperature.toFixed(1)} °C`
               : '—'}
           </p>
-          <p className="text-[11px] text-[var(--mt-text-subtle)] mt-1">Shipment peak</p>
+          <p className="text-[11px] text-[#172554]/65 dark:text-[var(--mt-text-subtle)] mt-1">Shipment peak</p>
         </Card>
 
-        <Card className="p-4">
-          <p className="text-xs text-[var(--mt-text-subtle)]">Min Recorded</p>
-          <p className="text-2xl font-mono font-bold text-[var(--mt-text)] mt-1 tabular-nums">
+        <Card className="p-4 bg-[#DDF5F2] border-[#A8E6DF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <p className="text-xs font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Min Recorded</p>
+          <p className="text-2xl font-mono font-bold text-[#0F766E] dark:text-[var(--mt-text)] mt-1 tabular-nums">
             {excursionSummary.lowestTemperature !== null
               ? `${excursionSummary.lowestTemperature.toFixed(1)} °C`
               : '—'}
           </p>
-          <p className="text-[11px] text-[var(--mt-text-subtle)] mt-1">Shipment low</p>
+          <p className="text-[11px] text-[#172554]/65 dark:text-[var(--mt-text-subtle)] mt-1">Shipment low</p>
         </Card>
 
-        <Card className="p-4">
-          <p className="text-xs text-[var(--mt-text-subtle)]">Time Outside Safe</p>
+        <Card
+          className={`p-4 ${
+            excursionSummary.totalExcursionSeconds > 0
+              ? 'bg-[#FEECEC] border-[#F8B8BA]'
+              : 'bg-[#E3F8EE] border-[#A7E8CB]'
+          } dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]`}
+        >
+          <p className="text-xs font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Time Outside Safe</p>
           <p
             className={`text-2xl font-mono font-bold mt-1 tabular-nums ${
               excursionSummary.totalExcursionSeconds > 0
-                ? 'text-red-600 dark:text-red-400'
-                : 'text-emerald-600 dark:text-emerald-400'
+                ? 'text-[#E5484D] dark:text-red-400'
+                : 'text-emerald-700 dark:text-emerald-400'
             }`}
           >
             {formatDuration(excursionSummary.totalExcursionSeconds)}
           </p>
-          <p className="text-[11px] text-[var(--mt-text-subtle)] mt-1">Cumulative exposure</p>
+          <p className="text-[11px] text-[#172554]/65 dark:text-[var(--mt-text-subtle)] mt-1">Cumulative exposure</p>
         </Card>
 
-        <Card className="p-4">
-          <p className="text-xs text-[var(--mt-text-subtle)]">Excursion Events</p>
+        <Card className="p-4 bg-[#FFF9F0] border-[#F2DFC0] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <p className="text-xs font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Excursion Events</p>
           <p
             className={`text-2xl font-mono font-bold mt-1 tabular-nums ${
-              excursionSummary.excursionCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--mt-text)]'
+              excursionSummary.excursionCount > 0 ? 'text-[#D97706] dark:text-amber-400' : 'text-[#172554] dark:text-[var(--mt-text)]'
             }`}
           >
             {excursionSummary.excursionCount}
           </p>
-          <p className="text-[11px] text-[var(--mt-text-subtle)] mt-1">Logged breaches</p>
+          <p className="text-[11px] text-[#172554]/65 dark:text-[var(--mt-text-subtle)] mt-1">Logged breaches</p>
         </Card>
 
-        <Card className="p-4">
-          <p className="text-xs text-[var(--mt-text-subtle)]">Sensor Link</p>
+        <Card className="p-4 bg-[#F0EBFF] border-[#D3C4FF] dark:bg-[var(--mt-surface)] dark:border-[var(--mt-border)]">
+          <p className="text-xs font-medium dark:font-normal text-[#172554]/75 dark:text-[var(--mt-text-subtle)]">Sensor Link</p>
           <div className="flex items-center gap-2 mt-1.5">
-            <Cpu className="h-4 w-4 text-[var(--mt-accent-text)] shrink-0" />
-            <p className="text-sm font-semibold text-[var(--mt-text)] truncate">
+            <Cpu className="h-4 w-4 text-violet-600 dark:text-[var(--mt-accent-text)] shrink-0" />
+            <p className="text-sm font-semibold text-[#172554] dark:text-[var(--mt-text)] truncate">
               {activeDevice?.connection_status.replace('_', ' ') ?? 'OFFLINE'}
             </p>
           </div>
-          <p className="text-[11px] text-[var(--mt-text-subtle)] mt-1 truncate">
+          <p className="text-[11px] text-[#172554]/65 dark:text-[var(--mt-text-subtle)] mt-1 truncate">
             {activeDevice?.wifi_status ?? 'Disconnected'}
           </p>
         </Card>
       </div>
 
       {/* Simulated / Heuristic Excursion Risk Estimate Card */}
-      <Card className="p-4">
+      <Card className="p-4 bg-[#FFF9F0]/90 dark:bg-[var(--mt-surface)]">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-[var(--mt-accent-soft)] flex items-center justify-center text-[var(--mt-accent-text)] shrink-0">
+            <div className="h-10 w-10 rounded-xl bg-[#F0EBFF] dark:bg-[var(--mt-accent-soft)] flex items-center justify-center text-[#4169E1] dark:text-[var(--mt-accent-text)] shrink-0">
               <Gauge className="h-5 w-5" />
             </div>
             <div>
@@ -404,7 +410,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 <h3 className="text-sm font-bold font-display text-[var(--mt-text)]">
                   Excursion Risk Estimate ({activeShipment?.shipment_code ?? 'Active Cargo'})
                 </h3>
-                <span className="rounded-md border border-[var(--mt-border-strong)] bg-[var(--mt-surface-alt)] px-2 py-0.5 text-[10px] font-mono text-[var(--mt-text-muted)]">
+                <span className="rounded-md border border-[#D3C4FF] bg-[#F0EBFF] dark:border-[var(--mt-border-strong)] dark:bg-[var(--mt-surface-alt)] px-2 py-0.5 text-[10px] font-mono text-[#172554]/80 dark:text-[var(--mt-text-muted)]">
                   Simulated / Heuristic Estimate
                 </span>
                 <span className={`rounded-md border px-2 py-0.5 text-[10px] font-mono font-bold ${riskBadgeClass}`}>
@@ -423,15 +429,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               <span>Risk Index</span>
               <span>{heuristicRisk.score}%</span>
             </div>
-            <div className="h-2.5 rounded-full bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] overflow-hidden">
+            <div className="h-2.5 rounded-full bg-[#FFFFFF] dark:bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] overflow-hidden">
               <div
                 className={`h-full transition-all ${
                   heuristicRisk.score >= 75
-                    ? 'bg-red-500'
+                    ? 'bg-[#E5484D] dark:bg-red-500'
                     : heuristicRisk.score >= 50
-                    ? 'bg-amber-500'
+                    ? 'bg-[#F59E0B] dark:bg-amber-500'
                     : heuristicRisk.score >= 25
-                    ? 'bg-sky-500 dark:bg-violet-500'
+                    ? 'bg-[#4169E1] dark:bg-violet-500'
                     : 'bg-emerald-500'
                 }`}
                 style={{ width: `${heuristicRisk.score}%` }}
@@ -497,22 +503,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 return (
                   <div
                     key={alert.id}
-                    className={`rounded-lg border p-3 text-xs space-y-1.5 ${
+                    className={`rounded-xl dark:rounded-lg border p-3 text-xs space-y-1.5 ${
                       isCrit
-                        ? 'bg-red-50 dark:bg-red-950/35 border-red-500/40'
+                        ? 'bg-[#FEECEC] border-[#F8B8BA] dark:bg-red-950/35 dark:border-red-500/40'
                         : isWarn
-                        ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-500/40'
-                        : 'bg-[var(--mt-surface-alt)] border-[var(--mt-border)]'
+                        ? 'bg-[#FFF0E3] border-[#FCD4AF] dark:bg-amber-950/30 dark:border-amber-500/40'
+                        : 'bg-[#F0EBFF] border-[#D3C4FF] dark:bg-[var(--mt-surface-alt)] dark:border-[var(--mt-border)]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`font-semibold ${
                           isCrit
-                            ? 'text-red-700 dark:text-red-300'
+                            ? 'text-[#E5484D] dark:text-red-300'
                             : isWarn
-                            ? 'text-amber-700 dark:text-amber-300'
-                            : 'text-[var(--mt-text)]'
+                            ? 'text-[#B45309] dark:text-amber-300'
+                            : 'text-violet-700 dark:text-[var(--mt-text)]'
                         }`}
                       >
                         {alert.severity} · {med?.medicine_name ?? 'Medicine'}

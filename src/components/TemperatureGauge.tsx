@@ -71,7 +71,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
       : status === 'WARNING'
       ? '#F59E0B'
       : status === 'CRITICAL'
-      ? '#EF4444'
+      ? (isDark ? '#EF4444' : '#E5484D')
       : '#64748B';
 
   const glowColor =
@@ -102,7 +102,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
         <path
           d={describeArc(-125, 125)}
           fill="none"
-          stroke={isDark ? '#1E1B4B' : '#DBEAFE'}
+          stroke={isDark ? '#1E1B4B' : '#EAF4FF'}
           strokeWidth={strokeWidth}
           strokeLinecap="round"
         />
@@ -175,7 +175,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
               y1={inner.y}
               x2={outer.x}
               y2={outer.y}
-              stroke={isDark ? '#E2E8F0' : '#0B1E3B'}
+              stroke={isDark ? '#E2E8F0' : '#172554'}
               strokeWidth={2}
               strokeLinecap="round"
             />

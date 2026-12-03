@@ -34,11 +34,11 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
   const maxRange = (activeMedicine?.max_temperature ?? 8) + 7;
 
   return (
-    <Card className="border-amber-500/40 bg-[var(--mt-surface)]">
+    <Card className="border-[#FCD4AF] bg-[#FFF9F0]/90 dark:border-amber-500/40 dark:bg-[var(--mt-surface)]">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-xs font-mono text-amber-600 dark:text-amber-400">
+            <div className="flex items-center gap-2 text-xs font-mono text-[#D97706] dark:text-amber-400">
               <span>SIMULATED DATA</span>
               <span aria-hidden="true">·</span>
               <span>COLD-CHAIN SCENARIO SIMULATOR</span>
@@ -73,7 +73,7 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+            className="justify-start bg-[#E3F8EE]/85 border-[#A7E8CB] hover:bg-[#D4F4E4] text-emerald-800 dark:bg-transparent dark:border-emerald-500/40 dark:hover:border-emerald-500 dark:hover:bg-emerald-500/10 dark:text-emerald-300"
             onClick={() => triggerScenario('SCENARIO_1_NORMAL')}
           >
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -83,47 +83,47 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-amber-500/40 hover:border-amber-500 hover:bg-amber-500/10 text-amber-700 dark:text-amber-300"
+            className="justify-start bg-[#FFF0E3]/85 border-[#FCD4AF] hover:bg-[#FFE3CC] text-[#B45309] dark:bg-transparent dark:border-amber-500/40 dark:hover:border-amber-500 dark:hover:bg-amber-500/10 dark:text-amber-300"
             onClick={() => triggerScenario('SCENARIO_2_WARNING')}
           >
-            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <AlertTriangle className="h-4 w-4 text-[#F59E0B] dark:text-amber-400 shrink-0" />
             <span className="truncate">2. Warning (7.7°C)</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-red-500/40 hover:border-red-500 hover:bg-red-500/10 text-red-700 dark:text-red-300"
+            className="justify-start bg-[#FEECEC]/85 border-[#F8B8BA] hover:bg-[#FADADB] text-[#E5484D] dark:bg-transparent dark:border-red-500/40 dark:hover:border-red-500 dark:hover:bg-red-500/10 dark:text-red-300"
             onClick={() => triggerScenario('SCENARIO_3_CRITICAL_HIGH')}
           >
-            <Flame className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
+            <Flame className="h-4 w-4 text-[#E5484D] dark:text-red-400 shrink-0" />
             <span className="truncate">3. High Excursion (9.5°C)</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-red-500/40 hover:border-red-500 hover:bg-red-500/10 text-red-700 dark:text-red-300"
+            className="justify-start bg-[#FEECEC]/85 border-[#F8B8BA] hover:bg-[#FADADB] text-[#E5484D] dark:bg-transparent dark:border-red-500/40 dark:hover:border-red-500 dark:hover:bg-red-500/10 dark:text-red-300"
             onClick={() => triggerScenario('SCENARIO_4_CRITICAL_LOW')}
           >
-            <Snowflake className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
+            <Snowflake className="h-4 w-4 text-[#E5484D] dark:text-red-400 shrink-0" />
             <span className="truncate">4. Cold Excursion (0.5°C)</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-slate-400/50 hover:border-slate-500 hover:bg-slate-500/10 text-[var(--mt-text)]"
+            className="justify-start bg-[#F0EBFF]/85 border-[#D3C4FF] hover:bg-[#E4DCFF] text-[#172554] dark:bg-transparent dark:border-slate-400/50 dark:hover:border-slate-500 dark:hover:bg-slate-500/10 dark:text-[var(--mt-text)]"
             onClick={() => triggerScenario('SCENARIO_5_SENSOR_ERROR')}
           >
-            <WifiOff className="h-4 w-4 text-[var(--mt-text-muted)] shrink-0" />
+            <WifiOff className="h-4 w-4 text-violet-600 dark:text-[var(--mt-text-muted)] shrink-0" />
             <span className="truncate">5. Sensor Disconnected</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-sky-500/40 dark:border-violet-500/40 hover:bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)]"
+            className="justify-start bg-[#EAF4FF]/85 border-[#BBD9FF] hover:bg-[#DAE9FF] text-[#4169E1] dark:bg-transparent dark:border-violet-500/40 dark:hover:bg-[var(--mt-accent-soft)] dark:text-[var(--mt-accent-text)]"
             onClick={() => {
               if (activeDevice?.gps_module_connected) {
                 triggerScenario('SCENARIO_GPS_LOST');
@@ -132,7 +132,7 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
               }
             }}
           >
-            <Navigation className="h-4 w-4 text-[var(--mt-accent)] shrink-0" />
+            <Navigation className="h-4 w-4 text-[#4169E1] dark:text-[var(--mt-accent)] shrink-0" />
             <span className="truncate">
               {activeDevice?.gps_module_connected ? '6. Simulate GPS Loss' : '6. Restore GPS Fix'}
             </span>
@@ -164,7 +164,7 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
                 Simulate Rise (+0.8°C)
               </Button>
               <Button size="sm" variant="secondary" onClick={() => triggerScenario('FALL')}>
-                <ArrowDown className="h-3.5 w-3.5 text-sky-500 dark:text-violet-400" />
+                <ArrowDown className="h-3.5 w-3.5 text-[#4169E1] dark:text-violet-400" />
                 Simulate Fall (-0.8°C)
               </Button>
               <Button size="sm" variant="ghost" onClick={() => triggerScenario('SCENARIO_1_NORMAL')}>
