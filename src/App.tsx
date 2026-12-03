@@ -60,10 +60,10 @@ function FullMapPage() {
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-bold font-display text-[var(--mt-text)]">
-          Eastern India Live Logistics &amp; GPS Map
+          Eastern India Live GPS Tracking Map
         </h2>
         <p className="text-sm text-[var(--mt-text-muted)]">
-          Real-time vehicle positions, regional hubs, and route corridors across Odisha, West Bengal, Bihar &amp; Jharkhand.
+          Real-time pharmaceutical vehicle positions, regional medical hubs and shipment routes across Odisha, West Bengal, Bihar and Jharkhand.
         </p>
       </div>
 

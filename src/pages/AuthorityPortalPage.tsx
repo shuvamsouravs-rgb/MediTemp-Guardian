@@ -307,7 +307,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
               <div>
                 <CardTitle className="flex items-center gap-2">
                   <MapPin className="h-4 w-4 text-[var(--mt-accent-text)]" />
-                  Eastern India Live Logistics &amp; GPS Map
+                  Eastern India Live GPS Tracking Map
                 </CardTitle>
                 <CardDescription>
                   Click any vehicle marker for live temperature, safe limits, GPS update time (IST), and shipment inspection.
