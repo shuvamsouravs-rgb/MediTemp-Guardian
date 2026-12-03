@@ -336,10 +336,13 @@ export const NortheastMap: React.FC<NortheastMapProps> = ({
     hubsLayerRef.current = hubsLayer;
     endpointLayerRef.current = endpointLayer;
 
-    // Ensure proper sizing after mount and container/modal transitions
+    // Ensure proper sizing immediately, after next frame, and after container/modal transitions
+    const rafId = window.requestAnimationFrame(() => {
+      map.invalidateSize();
+    });
     const resizeTimer = window.setTimeout(() => {
       map.invalidateSize();
-    }, 50);
+    }, 150);
 
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
@@ -350,11 +353,13 @@ export const NortheastMap: React.FC<NortheastMapProps> = ({
     resizeObserver?.observe(container);
 
     return () => {
+      window.cancelAnimationFrame(rafId);
       window.clearTimeout(resizeTimer);
       resizeObserver?.disconnect();
       container.removeEventListener('click', handlePopupClick);
       vehicleMarkersRef.current.clear();
       map.remove();
+      delete (container as HTMLElement & { _leaflet_id?: number })._leaflet_id;
       mapRef.current = null;
       routesLayerRef.current = null;
       hubsLayerRef.current = null;
