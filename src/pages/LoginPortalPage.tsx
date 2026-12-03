@@ -19,8 +19,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src
 import { Input } from '@/src/components/ui/input';
 
 type AuthPanelMode = 'login' | 'claim_admin' | 'setup_token';
+export type LoginPortalTab = 'admin' | 'driver';
 
-export const LoginPortalPage: React.FC = () => {
+interface LoginPortalPageProps {
+  initialPortal?: LoginPortalTab;
+}
+
+export const LoginPortalPage: React.FC<LoginPortalPageProps> = ({ initialPortal = 'admin' }) => {
   const {
     authCatalog,
     loginWithPassword,
@@ -30,15 +35,21 @@ export const LoginPortalPage: React.FC = () => {
   } = useMediTemp();
   const { resolvedTheme } = useTheme();
 
+  const [loginPortal, setLoginPortal] = useState<LoginPortalTab>(initialPortal);
   const [mode, setMode] = useState<AuthPanelMode>('login');
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [claimPassword, setClaimPassword] = useState('');
+  const [claimConfirmPassword, setClaimConfirmPassword] = useState('');
   const [setupToken, setSetupToken] = useState('');
   const [setupNewPassword, setSetupNewPassword] = useState('');
   const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setLoginPortal(initialPortal);
+  }, [initialPortal]);
 
   useEffect(() => {
     try {
@@ -58,11 +69,33 @@ export const LoginPortalPage: React.FC = () => {
     void saveThemePreference(next);
   };
 
+  const extractSetupToken = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    try {
+      if (trimmed.includes('setupToken=')) {
+        const parsed = new URL(trimmed.startsWith('http') ? trimmed : `http://local/${trimmed.replace(/^\/+/, '')}`);
+        const fromParam = parsed.searchParams.get('setupToken');
+        if (fromParam && fromParam.trim()) return fromParam.trim();
+      }
+    } catch {
+      // Fall back to raw token
+    }
+    return trimmed;
+  };
+
+  const switchPortalTab = (nextPortal: LoginPortalTab) => {
+    setLoginPortal(nextPortal);
+    setMode('login');
+    setError(null);
+    setPassword('');
+  };
+
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
-    const res = await loginWithPassword(email, password);
+    const res = await loginWithPassword(identifier, password, loginPortal);
     setSubmitting(false);
     if (!res.ok) {
       setError(res.error || 'Invalid credentials');
@@ -72,6 +105,14 @@ export const LoginPortalPage: React.FC = () => {
   const handleClaimAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (claimPassword.length < 8) {
+      setError('Admin passcode must be at least 8 characters.');
+      return;
+    }
+    if (claimPassword !== claimConfirmPassword) {
+      setError('Admin passcodes do not match.');
+      return;
+    }
     setSubmitting(true);
     const res = await claimAdminPassword(claimPassword);
     setSubmitting(false);
@@ -83,6 +124,11 @@ export const LoginPortalPage: React.FC = () => {
   const handleSetupTokenSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const resolvedToken = extractSetupToken(setupToken);
+    if (!resolvedToken) {
+      setError('Please paste a valid one-time setup token or setup link.');
+      return;
+    }
     if (setupNewPassword.length < 8) {
       setError('New password must be at least 8 characters.');
       return;
@@ -92,7 +138,7 @@ export const LoginPortalPage: React.FC = () => {
       return;
     }
     setSubmitting(true);
-    const res = await setupWithToken(setupToken.trim(), setupNewPassword);
+    const res = await setupWithToken(resolvedToken, setupNewPassword);
     setSubmitting(false);
     if (!res.ok) {
       setError(res.error || 'Invalid or expired setup token');
@@ -169,11 +215,25 @@ export const LoginPortalPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           <div className="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Portal A: Driver Portal */}
-            <Card className="flex flex-col justify-between bg-[#EAF4FF] border-[#BBD9FF] dark:bg-[var(--mt-surface)] dark:border-violet-500/35">
+            <Card
+              onClick={() => switchPortalTab('driver')}
+              className={`flex flex-col justify-between bg-[#EAF4FF] border-[#BBD9FF] dark:bg-[var(--mt-surface)] dark:border-violet-500/35 cursor-pointer transition-all ${
+                loginPortal === 'driver' && mode === 'login'
+                  ? 'ring-2 ring-[#4169E1] dark:ring-violet-400 shadow-md'
+                  : 'opacity-95 hover:opacity-100'
+              }`}
+            >
               <CardHeader className="pb-3">
-                <div className="flex items-center gap-2 text-xs font-mono text-[#4169E1] dark:text-violet-300">
-                  <Truck className="h-4 w-4" />
-                  <span>PORTAL A · MOBILE-FIRST</span>
+                <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#4169E1] dark:text-violet-300">
+                  <span className="flex items-center gap-2">
+                    <Truck className="h-4 w-4" />
+                    <span>PORTAL A · MOBILE-FIRST</span>
+                  </span>
+                  {loginPortal === 'driver' && mode === 'login' && (
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#4169E1] dark:text-violet-300">
+                      Selected
+                    </span>
+                  )}
                 </div>
                 <CardTitle className="text-lg mt-1">Driver Portal</CardTitle>
                 <CardDescription>
@@ -196,17 +256,31 @@ export const LoginPortalPage: React.FC = () => {
                   </p>
                 </div>
                 <p className="text-[11px] text-[var(--mt-text-subtle)]">
-                  Sign in with your assigned driver email and password on the right to enter Portal A.
+                  Select Driver Portal on the right and sign in with your driver credentials to enter Portal A.
                 </p>
               </CardContent>
             </Card>
 
             {/* Portal B: Organization Authority Portal */}
-            <Card className="flex flex-col justify-between bg-[#DDF5F2] border-[#A8E6DF] dark:bg-[var(--mt-surface)] dark:border-purple-500/35">
+            <Card
+              onClick={() => switchPortalTab('admin')}
+              className={`flex flex-col justify-between bg-[#DDF5F2] border-[#A8E6DF] dark:bg-[var(--mt-surface)] dark:border-purple-500/35 cursor-pointer transition-all ${
+                loginPortal === 'admin' && mode === 'login'
+                  ? 'ring-2 ring-[#0D9488] dark:ring-purple-400 shadow-md'
+                  : 'opacity-95 hover:opacity-100'
+              }`}
+            >
               <CardHeader className="pb-3">
-                <div className="flex items-center gap-2 text-xs font-mono text-[#0D9488] dark:text-purple-300">
-                  <Building2 className="h-4 w-4" />
-                  <span>PORTAL B · COMMAND CENTER</span>
+                <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#0D9488] dark:text-purple-300">
+                  <span className="flex items-center gap-2">
+                    <Building2 className="h-4 w-4" />
+                    <span>PORTAL B · COMMAND CENTER</span>
+                  </span>
+                  {loginPortal === 'admin' && mode === 'login' && (
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#0D9488] dark:text-purple-300">
+                      Selected
+                    </span>
+                  )}
                 </div>
                 <CardTitle className="text-lg mt-1">Organization Authority Portal</CardTitle>
                 <CardDescription>
@@ -229,43 +303,89 @@ export const LoginPortalPage: React.FC = () => {
                   </p>
                 </div>
                 <p className="text-[11px] text-[var(--mt-text-subtle)]">
-                  Sign in with your authority or admin credentials on the right to enter Portal B.
+                  Select Admin Portal on the right and sign in with your admin or authority credentials to enter Portal B.
                 </p>
               </CardContent>
             </Card>
           </div>
 
-          {/* Mandatory Credential Sign-In */}
+          {/* Mandatory Separate Portal Credential Sign-In */}
           <Card className="lg:col-span-5 flex flex-col justify-between bg-[#FFFFFF] dark:bg-[var(--mt-surface)] border-[var(--mt-border-strong)]">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                {mode === 'setup_token' ? (
-                  <KeyRound className="h-4 w-4 text-[#4169E1] dark:text-violet-400" />
-                ) : (
-                  <Lock className="h-4 w-4 text-[#4169E1] dark:text-violet-400" />
-                )}
-                {mode === 'setup_token'
-                  ? 'One-Time Account Setup / Password Reset'
-                  : mode === 'claim_admin'
-                  ? 'Initialize Organization Admin'
-                  : 'Driver & Authority Sign-In'}
-              </CardTitle>
-              <CardDescription>
-                {authCatalog?.organization?.name ?? 'Eastern India Pharma Cold-Chain Logistics'} · Sign in required
-              </CardDescription>
+            <CardHeader className="space-y-3">
+              {mode === 'login' && (
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#EAF4FF]/70 dark:bg-[var(--mt-surface-alt)] border border-[var(--mt-border)]">
+                  <button
+                    type="button"
+                    onClick={() => switchPortalTab('admin')}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-xs font-semibold transition-all cursor-pointer ${
+                      loginPortal === 'admin'
+                        ? 'bg-[#172554] text-white shadow-sm dark:bg-violet-600 dark:text-white'
+                        : 'text-[var(--mt-text-muted)] hover:text-[var(--mt-text)]'
+                    }`}
+                  >
+                    <Building2 className="h-3.5 w-3.5" />
+                    <span>Admin Portal</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchPortalTab('driver')}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-xs font-semibold transition-all cursor-pointer ${
+                      loginPortal === 'driver'
+                        ? 'bg-[#4169E1] text-white shadow-sm dark:bg-violet-600 dark:text-white'
+                        : 'text-[var(--mt-text-muted)] hover:text-[var(--mt-text)]'
+                    }`}
+                  >
+                    <Truck className="h-3.5 w-3.5" />
+                    <span>Driver Portal</span>
+                  </button>
+                </div>
+              )}
+
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  {mode === 'setup_token' ? (
+                    <KeyRound className="h-4 w-4 text-[#4169E1] dark:text-violet-400" />
+                  ) : loginPortal === 'driver' && mode === 'login' ? (
+                    <Truck className="h-4 w-4 text-[#4169E1] dark:text-violet-400" />
+                  ) : (
+                    <Lock className="h-4 w-4 text-[#4169E1] dark:text-violet-400" />
+                  )}
+                  {mode === 'setup_token'
+                    ? 'One-Time Account Setup / Password Reset'
+                    : mode === 'claim_admin'
+                    ? 'Initialize Organization Admin'
+                    : loginPortal === 'driver'
+                    ? 'Driver Portal Sign-In'
+                    : 'Admin & Authority Sign-In'}
+                </CardTitle>
+                <CardDescription className="mt-1">
+                  {authCatalog?.organization?.name ?? 'Eastern India Pharma Cold-Chain Logistics'} ·{' '}
+                  {mode === 'login'
+                    ? loginPortal === 'driver'
+                      ? 'Driver credentials only'
+                      : 'Admin / Authority credentials only'
+                    : 'Sign in required'}
+                </CardDescription>
+              </div>
             </CardHeader>
 
             <CardContent className="space-y-4">
               {mode === 'login' && (
                 <form onSubmit={handlePasswordSubmit} className="space-y-3.5 text-xs">
                   <div>
-                    <label className="text-[var(--mt-text)] font-medium block mb-1">Registered Email</label>
+                    <label className="text-[var(--mt-text)] font-medium block mb-1">
+                      {loginPortal === 'driver' ? 'Driver Email or User ID' : 'Admin Email or User ID'}
+                    </label>
                     <Input
-                      type="email"
-                      placeholder="Enter your driver, authority, or admin email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      autoComplete="email"
+                      type="text"
+                      placeholder={
+                        loginPortal === 'driver'
+                          ? 'Enter driver email or user ID (e.g. driver@meditempguardian.demo)'
+                          : 'Enter admin email or user ID (e.g. admin@meditempguardian.demo)'
+                      }
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      autoComplete="username"
                       required
                     />
                   </div>
@@ -273,7 +393,11 @@ export const LoginPortalPage: React.FC = () => {
                     <label className="text-[var(--mt-text)] font-medium block mb-1">Password</label>
                     <Input
                       type="password"
-                      placeholder="Enter your account password"
+                      placeholder={
+                        loginPortal === 'driver'
+                          ? 'Enter driver account password'
+                          : 'Enter admin or authority password'
+                      }
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       autoComplete="current-password"
@@ -282,7 +406,11 @@ export const LoginPortalPage: React.FC = () => {
                   </div>
                   <Button type="submit" className="w-full min-h-[44px]" disabled={submitting}>
                     <UserCheck className="h-4 w-4" />
-                    Sign In to Assigned Portal
+                    {submitting
+                      ? 'Verifying Credentials...'
+                      : loginPortal === 'driver'
+                      ? 'Sign In to Driver Portal'
+                      : 'Sign In to Admin Portal'}
                   </Button>
                 </form>
               )}
@@ -290,14 +418,14 @@ export const LoginPortalPage: React.FC = () => {
               {mode === 'setup_token' && (
                 <form onSubmit={handleSetupTokenSubmit} className="space-y-3.5 text-xs">
                   <p className="text-[var(--mt-text-muted)] leading-relaxed">
-                    Enter your one-time setup token from your Organization Administrator and choose a new password (minimum 8 characters).
+                    Enter your one-time setup token or paste the setup link from your Organization Administrator and choose a new password (minimum 8 characters).
                   </p>
                   <div>
-                    <label className="text-[var(--mt-text)] font-medium block mb-1">One-Time Setup / Reset Token</label>
+                    <label className="text-[var(--mt-text)] font-medium block mb-1">One-Time Setup Token or Link</label>
                     <Input
-                      placeholder="Paste setup token"
+                      placeholder="Paste setup token or full setup URL"
                       value={setupToken}
-                      onChange={(e) => setSetupToken(e.target.value)}
+                      onChange={(e) => setSetupToken(extractSetupToken(e.target.value))}
                       required
                     />
                   </div>
@@ -347,7 +475,9 @@ export const LoginPortalPage: React.FC = () => {
               {mode === 'claim_admin' && (
                 <form onSubmit={handleClaimAdmin} className="space-y-3.5 text-xs">
                   <p className="text-[var(--mt-text-muted)] leading-relaxed">
-                    Configure the initial Organization Administrator passcode.
+                    Configure the initial Organization Administrator passcode for{' '}
+                    <span className="font-mono font-semibold text-[var(--mt-text)]">admin@nepharma.in</span>{' '}
+                    (<span className="font-mono">usr-admin-01</span>).
                   </p>
                   <div>
                     <label className="text-[var(--mt-text)] font-medium block mb-1">New Admin Passcode (min 8 chars)</label>
@@ -357,6 +487,19 @@ export const LoginPortalPage: React.FC = () => {
                       placeholder="Enter secure passcode"
                       value={claimPassword}
                       onChange={(e) => setClaimPassword(e.target.value)}
+                      autoComplete="new-password"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[var(--mt-text)] font-medium block mb-1">Confirm Admin Passcode</label>
+                    <Input
+                      type="password"
+                      minLength={8}
+                      placeholder="Re-enter passcode"
+                      value={claimConfirmPassword}
+                      onChange={(e) => setClaimConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
                       required
                     />
                   </div>
@@ -388,7 +531,7 @@ export const LoginPortalPage: React.FC = () => {
                   }}
                   className="text-[var(--mt-accent-text)] hover:underline font-medium cursor-pointer"
                 >
-                  {mode === 'setup_token' ? 'Sign in with email & password' : 'Have a one-time setup / reset link?'}
+                  {mode === 'setup_token' ? 'Sign in with email / ID & password' : 'Have a one-time setup / reset link?'}
                 </button>
 
                 {!authCatalog?.admin_claimed && mode === 'login' && (

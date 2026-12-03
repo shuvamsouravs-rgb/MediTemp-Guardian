@@ -150,6 +150,14 @@ html:not(.dark) .leaflet-popup-content-wrapper {
   color: var(--mt-accent-text) !important;
 }
 
+/* Keep bottom-right toast notifications clear of fixed bottom nav bars on tablet screens */
+@media (min-width: 601px) and (max-width: 1023px) {
+  [data-sonner-toaster][data-y-position='bottom'][data-x-position='right'] {
+    bottom: 76px;
+    right: 20px;
+  }
+}
+
 /* Print stylesheet for Shipment Temperature Reports */
 @media print {
   body {

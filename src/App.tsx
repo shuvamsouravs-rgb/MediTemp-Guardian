@@ -206,9 +206,48 @@ function ForcePasswordChangeGate() {
   );
 }
 
+function getInitialLoginPortalFromPath(): 'admin' | 'driver' {
+  if (typeof window === 'undefined') return 'admin';
+  const path = window.location.pathname.toLowerCase();
+  return path.startsWith('/driver') ? 'driver' : 'admin';
+}
+
 function MainRouter() {
   const [activePage, setActivePage] = useState<NavPageId>('authority');
   const { authToken, currentUser, state, loading } = useMediTemp();
+  const prevUserIdRef = React.useRef<string | null>(null);
+
+  // Enforce URL isolation & default landing routes strictly from server-verified role
+  React.useEffect(() => {
+    if (loading) return;
+    if (!authToken || !currentUser) {
+      prevUserIdRef.current = null;
+      return;
+    }
+
+    const isNewSessionUser = prevUserIdRef.current !== currentUser.id;
+    prevUserIdRef.current = currentUser.id;
+
+    const enforceRoleLockedPath = () => {
+      const targetPath = isAuthorityRole(currentUser.role) ? '/authority' : '/driver';
+      const currentPath = window.location.pathname.toLowerCase();
+      if (isAuthorityRole(currentUser.role)) {
+        if (currentPath === '/' || currentPath === '/login' || currentPath.startsWith('/driver') || currentPath === '/admin') {
+          window.history.replaceState({}, '', targetPath);
+        }
+      } else if (currentPath !== '/driver') {
+        window.history.replaceState({}, '', targetPath);
+      }
+    };
+
+    if (isNewSessionUser && isAuthorityRole(currentUser.role)) {
+      setActivePage('authority');
+    }
+    enforceRoleLockedPath();
+
+    window.addEventListener('popstate', enforceRoleLockedPath);
+    return () => window.removeEventListener('popstate', enforceRoleLockedPath);
+  }, [authToken, currentUser, loading]);
 
   if (loading) {
     return (
@@ -221,9 +260,9 @@ function MainRouter() {
     );
   }
 
-  // Gate 1: Role-Based Authentication Portal
+  // Gate 1: Separate Role-Based Authentication Portal
   if (!authToken || !currentUser) {
-    return <LoginPortalPage />;
+    return <LoginPortalPage initialPortal={getInitialLoginPortalFromPath()} />;
   }
 
   // Gate 1.5: Enforce Password Change on First Login for Provisioned Accounts
@@ -236,7 +275,7 @@ function MainRouter() {
     return <DriverPortalPage />;
   }
 
-  // Gate 3: Portal B — Organization Authority & Admin Portal
+  // Gate 3: Portal B — Organization Authority & Admin Portal (lands on Authority Command Dashboard)
   return (
     <AppShell activePage={activePage} onNavigate={setActivePage}>
       {!state ? (
@@ -272,7 +311,13 @@ function ThemedAppShell() {
       <MainRouter />
       <Toaster
         theme={resolvedTheme}
-        position="top-right"
+        position="bottom-right"
+        expand
+        gap={10}
+        visibleToasts={4}
+        offset={{ bottom: 20, right: 20 }}
+        mobileOffset={{ bottom: 76, right: 16, left: 16 }}
+        className="no-print"
         toastOptions={{
           style: {
             background: 'var(--mt-surface-solid)',

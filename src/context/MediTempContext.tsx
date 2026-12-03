@@ -97,7 +97,11 @@ interface MediTempContextValue {
   evaluation: SafetyEvaluation;
   excursionSummary: ExcursionSummary;
   // Auth
-  loginWithPassword: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  loginWithPassword: (
+    identifier: string,
+    password: string,
+    portal?: 'admin' | 'driver'
+  ) => Promise<{ ok: boolean; error?: string }>;
   claimAdminPassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
   changeOwnPassword: (currentPassword: string | null, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   setupWithToken: (token: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
@@ -142,8 +146,9 @@ interface MediTempContextValue {
     phone: string;
     assigned_state: string;
     password?: string;
+    require_change?: boolean;
   }) => Promise<boolean>;
-  setUserPassword: (userId: string, password: string) => Promise<boolean>;
+  setUserPassword: (userId: string, password: string, requireChange?: boolean) => Promise<boolean>;
   issueUserSetupToken: (userId: string) => Promise<{ ok: boolean; token?: string; expires_at?: string; email?: string; error?: string }>;
   sendDeviceCommand: (deviceId: string, command: string) => Promise<boolean>;
   rotateDeviceToken: (deviceId: string) => Promise<string | null>;
@@ -256,14 +261,8 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {
       // Offline or startup
-    } finally {
-      setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    refreshCatalog();
-  }, [refreshCatalog]);
 
   const fetchScopedState = useCallback(async (token: string) => {
     const res = await fetch('/api/state', {
@@ -283,6 +282,38 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     }
     setState({ ...data, users: dedupeById(data.users ?? []) });
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const bootstrapAuth = async () => {
+      await refreshCatalog();
+      try {
+        const res = await fetch('/api/auth/session', {
+          credentials: 'include',
+          headers: { 'X-Requested-With': 'MediTemp-SPA' },
+        });
+        if (res.ok && active) {
+          const data = (await res.json()) as { token?: string; user?: UserSession };
+          if (data.token && data.user) {
+            setAuthToken(data.token);
+            setCurrentUser(data.user);
+            if (data.user.theme_preference && !localStorage.getItem('meditemp_theme_pref')) {
+              setThemePreference(data.user.theme_preference);
+            }
+            await fetchScopedState(data.token);
+          }
+        }
+      } catch {
+        // Offline or unauthenticated
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void bootstrapAuth();
+    return () => {
+      active = false;
+    };
+  }, [fetchScopedState, refreshCatalog, setThemePreference]);
 
   // Real-time WebSocket stream with session authentication
   useEffect(() => {
@@ -409,12 +440,13 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     async (url: string, options?: RequestInit) => {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
+        'X-Requested-With': 'MediTemp-SPA',
         ...(options?.headers as Record<string, string> | undefined),
       };
       if (authTokenRef.current) {
         headers.Authorization = `Bearer ${authTokenRef.current}`;
       }
-      const res = await fetch(url, { ...options, headers });
+      const res = await fetch(url, { credentials: 'include', ...options, headers });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
         setAuthToken(null);
@@ -463,12 +495,22 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
   }, [isOnline, offlineQueue.length, authToken, syncOfflineNow]);
 
   const loginWithPassword = useCallback(
-    async (email: string, password: string) => {
+    async (identifier: string, password: string, portal?: 'admin' | 'driver') => {
       try {
-        const res = await fetch('/api/auth/login', {
+        const endpoint =
+          portal === 'admin'
+            ? '/api/auth/admin/login'
+            : portal === 'driver'
+            ? '/api/auth/driver/login'
+            : '/api/auth/login';
+        const res = await fetch(endpoint, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'MediTemp-SPA',
+          },
+          body: JSON.stringify({ identifier, email: identifier, password, portal }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -493,7 +535,11 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch('/api/auth/claim-admin', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'MediTemp-SPA',
+          },
           body: JSON.stringify({ password }),
         });
         const data = await res.json().catch(() => ({}));
@@ -537,7 +583,11 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch('/api/auth/setup-with-token', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'MediTemp-SPA',
+          },
           body: JSON.stringify({ token, new_password: newPassword }),
         });
         const data = await res.json().catch(() => ({}));
@@ -618,7 +668,19 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     setState(null);
     setOfflineQueue([]);
     setNetworkSimulatedOffline(false);
-    refreshCatalog();
+    void fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'MediTemp-SPA' },
+    }).catch(() => {});
+    try {
+      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+        window.history.replaceState({}, '', '/');
+      }
+    } catch {
+      // Ignore history errors
+    }
+    void refreshCatalog();
   }, [refreshCatalog]);
 
   const toggleSimulatedOffline = useCallback((offline: boolean) => {
@@ -954,6 +1016,7 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
       phone: string;
       assigned_state: string;
       password?: string;
+      require_change?: boolean;
     }) => {
       try {
         await apiCall('/api/users', { method: 'POST', body: JSON.stringify(data) });
@@ -968,13 +1031,17 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setUserPassword = useCallback(
-    async (userId: string, password: string) => {
+    async (userId: string, password: string, requireChange = true) => {
       try {
         await apiCall(`/api/users/${userId}/password`, {
           method: 'PUT',
-          body: JSON.stringify({ password }),
+          body: JSON.stringify({ password, require_change: requireChange }),
         });
-        toast.success('Initial account password updated (first-login change enforced)');
+        toast.success(
+          requireChange
+            ? 'Initial account password updated (first-login change enforced)'
+            : 'Account password updated'
+        );
         await refreshCatalog();
         return true;
       } catch (err) {

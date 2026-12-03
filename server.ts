@@ -19,6 +19,7 @@ dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 
 app.use(express.json({ limit: '512kb' }));
@@ -135,6 +136,73 @@ function extractDeviceToken(req: express.Request): string | null {
 // Authentication & Role-Based Access Endpoints (/api/auth/*)
 // ============================================================================
 
+const SESSION_COOKIE_NAME = 'mtg_session';
+const SESSION_MAX_AGE_SECONDS = 12 * 3600;
+
+function isHttpsRequest(req: express.Request): boolean {
+  if (req.secure) return true;
+  const fwdProto = req.header('x-forwarded-proto');
+  return Boolean(fwdProto && fwdProto.split(',')[0].trim().toLowerCase() === 'https');
+}
+
+function parseCookies(req: express.Request): Record<string, string> {
+  const header = req.header('cookie');
+  if (!header) return {};
+  const result: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(val);
+    } catch {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+function isSameOriginOrSpaRequest(req: express.Request): boolean {
+  if (req.header('x-requested-with') === 'MediTemp-SPA') return true;
+  const origin = req.header('origin');
+  const expectedHost = (req.header('x-forwarded-host') || req.header('host') || '').split(',')[0].trim();
+  if (!origin) return !req.header('cookie');
+  if (!expectedHost) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === expectedHost.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function setSessionCookie(req: express.Request, res: express.Response, token: string): void {
+  const encoded = encodeURIComponent(token);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encoded}`,
+    'Path=/',
+    `Max-Age=${SESSION_MAX_AGE_SECONDS}`,
+    'HttpOnly',
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: express.Request, res: express.Response): void {
+  const parts = [`${SESSION_COOKIE_NAME}=`, 'Path=/', 'Max-Age=0', 'HttpOnly'];
+  if (isHttpsRequest(req)) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
 app.get('/api/auth/catalog', (_req, res) => {
   res.json(store.getLoginCatalog());
 });
@@ -163,26 +231,78 @@ app.get('/api/auth/me', (req, res) => {
   });
 });
 
-app.post('/api/auth/login', (req, res) => {
-  const { email, password } = req.body ?? {};
-  if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
-    return res.status(400).json({ error: 'Email and password are required' });
+app.get('/api/auth/session', (req, res) => {
+  if (!isSameOriginOrSpaRequest(req)) {
+    return res.status(401).json({ error: 'Invalid session origin' });
   }
-  const user = store.authenticateUser(email, password);
+  const cookies = parseCookies(req);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  const authHeader = req.header('authorization');
+  const bearer = authHeader && authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : null;
+  const rawToken = bearer || cookieToken;
+  const session = verifySessionToken(rawToken);
+  if (!session || !rawToken) {
+    return res.status(401).json({ error: 'No active session' });
+  }
+  const user = store.getUserById(session.userId);
   if (!user) {
-    return res.status(401).json({ error: 'Invalid email or password' });
+    clearSessionCookie(req, res);
+    return res.status(401).json({ error: 'Account no longer active' });
   }
-  const token = signSessionToken({
-    userId: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    organizationId: user.organization_id,
-  });
   return res.json({
-    token,
+    token: rawToken,
     user: serializeUserSession(user),
   });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  if (!isSameOriginOrSpaRequest(req)) {
+    return res.status(403).json({ error: 'Cross-origin logout rejected' });
+  }
+  clearSessionCookie(req, res);
+  return res.json({ ok: true });
+});
+
+function handlePortalLogin(
+  req: express.Request,
+  res: express.Response,
+  forcedPortal?: 'admin' | 'driver'
+) {
+  const { identifier, email, password, portal } = req.body ?? {};
+  const rawLoginId = typeof identifier === 'string' && identifier.trim() ? identifier : email;
+  if (typeof rawLoginId !== 'string' || typeof password !== 'string' || !rawLoginId.trim() || !password) {
+    return res.status(400).json({ error: 'Email or User ID and password are required' });
+  }
+  const targetPortal =
+    forcedPortal ?? (portal === 'admin' || portal === 'driver' ? portal : undefined);
+  const result = store.authenticateForPortal(rawLoginId, password, targetPortal);
+  if (result.ok === false) {
+    return res.status(result.status).json({ error: result.error });
+  }
+  const token = signSessionToken({
+    userId: result.user.id,
+    email: result.user.email,
+    name: result.user.name,
+    role: result.user.role,
+    organizationId: result.user.organization_id,
+  });
+  setSessionCookie(req, res, token);
+  return res.json({
+    token,
+    user: serializeUserSession(result.user),
+  });
+}
+
+app.post('/api/auth/admin/login', (req, res) => {
+  return handlePortalLogin(req, res, 'admin');
+});
+
+app.post('/api/auth/driver/login', (req, res) => {
+  return handlePortalLogin(req, res, 'driver');
+});
+
+app.post('/api/auth/login', (req, res) => {
+  return handlePortalLogin(req, res);
 });
 
 app.post('/api/auth/change-password', (req, res) => {
@@ -225,6 +345,7 @@ app.post('/api/auth/setup-with-token', (req, res) => {
     role: result.user.role,
     organizationId: result.user.organization_id,
   });
+  setSessionCookie(req, res, sessionToken);
   return res.json({
     ok: true,
     token: sessionToken,
@@ -252,8 +373,8 @@ app.post('/api/auth/demo-login', (_req, res) => {
 
 app.post('/api/auth/claim-admin', (req, res) => {
   const { password } = req.body ?? {};
-  if (typeof password !== 'string' || password.length < 6) {
-    return res.status(400).json({ error: 'Admin password must be at least 6 characters' });
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Admin password must be at least 8 characters' });
   }
   const adminUser = store.claimAdminPassword(password);
   if (!adminUser) {
@@ -266,6 +387,7 @@ app.post('/api/auth/claim-admin', (req, res) => {
     role: adminUser.role,
     organizationId: adminUser.organization_id,
   });
+  setSessionCookie(req, res, token);
   return res.json({
     token,
     user: serializeUserSession(adminUser),
@@ -1031,9 +1153,14 @@ app.put('/api/devices/:id', (req, res) => {
 app.post('/api/users', (req, res) => {
   const session = requireAdmin(req, res);
   if (!session) return;
-  const { name, email, role, phone, assigned_state, password } = req.body ?? {};
+  const { name, email, role, phone, assigned_state, password, require_change } = req.body ?? {};
   if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim()) {
     return res.status(400).json({ error: 'Name and email are required' });
+  }
+  if (password !== undefined && password !== null && password !== '') {
+    if (typeof password !== 'string' || password.length < 8) {
+      return res.status(400).json({ error: 'Initial password must be at least 8 characters' });
+    }
   }
   if (store.getUserByEmail(email)) {
     return res.status(409).json({ error: 'A user with this email already exists' });
@@ -1046,7 +1173,8 @@ app.post('/api/users', (req, res) => {
     role: assignedRole,
     phone: typeof phone === 'string' ? phone : '+91 98640 00000',
     assigned_state: typeof assigned_state === 'string' ? assigned_state : 'Odisha',
-    password: typeof password === 'string' && password.length >= 6 ? password : undefined,
+    password: typeof password === 'string' && password.length >= 8 ? password : undefined,
+    require_change: typeof require_change === 'boolean' ? require_change : true,
   });
   return res.status(201).json({
     id: created.id,

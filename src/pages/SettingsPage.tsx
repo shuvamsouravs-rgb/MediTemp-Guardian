@@ -62,6 +62,7 @@ export const SettingsPage: React.FC = () => {
 
   const [editingPwUserId, setEditingPwUserId] = useState<string | null>(null);
   const [resetPasswordVal, setResetPasswordVal] = useState('');
+  const [resetRequireChange, setResetRequireChange] = useState(true);
   const [setupLinkModal, setSetupLinkModal] = useState<{
     email: string;
     token: string;
@@ -88,6 +89,7 @@ export const SettingsPage: React.FC = () => {
   const [newRole, setNewRole] = useState<UserRole>('driver');
   const [newState, setNewState] = useState<string>('Odisha');
   const [newPassword, setNewPassword] = useState('');
+  const [newRequireChange, setNewRequireChange] = useState(true);
 
   const isAdmin = currentUser?.role === 'admin';
   const isDemo = state?.settings.operation_mode === 'DEMO';
@@ -150,6 +152,7 @@ export const SettingsPage: React.FC = () => {
       phone: formatIndianMobile(newPhone),
       assigned_state: newState,
       password: newPassword.trim() ? newPassword : undefined,
+      require_change: newPassword.trim() ? newRequireChange : undefined,
     });
     if (ok) {
       setNewName('');
@@ -603,6 +606,9 @@ export const SettingsPage: React.FC = () => {
                     <span className="font-mono text-[10px] uppercase text-[var(--mt-accent-text)]">{u.role}</span>
                   </div>
                   <p className="text-[var(--mt-text-muted)] truncate mt-0.5">{u.email}</p>
+                  <p className="font-mono text-[10px] text-[var(--mt-text-subtle)] truncate mt-0.5">
+                    ID: {u.id}
+                  </p>
                   <p className="font-mono text-[var(--mt-text-subtle)] text-[11px] mt-0.5">
                     {u.phone ?? '+91 —'} · {u.assigned_state ?? 'India'}
                   </p>
@@ -618,38 +624,49 @@ export const SettingsPage: React.FC = () => {
                             toast.error('Password must be at least 8 characters');
                             return;
                           }
-                          const ok = await setUserPassword(u.id, resetPasswordVal);
+                          const ok = await setUserPassword(u.id, resetPasswordVal, resetRequireChange);
                           if (ok) {
                             setEditingPwUserId(null);
                             setResetPasswordVal('');
                           }
                         }}
-                        className="flex items-center gap-1.5"
+                        className="space-y-2"
                       >
-                        <Input
-                          type="password"
-                          minLength={8}
-                          placeholder="Temp password (min 8)"
-                          value={resetPasswordVal}
-                          onChange={(e) => setResetPasswordVal(e.target.value)}
-                          className="h-8 text-xs"
-                          required
-                        />
-                        <Button type="submit" size="sm" className="h-8 px-2.5 text-[11px]">
-                          Save
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 px-2 text-[11px]"
-                          onClick={() => {
-                            setEditingPwUserId(null);
-                            setResetPasswordVal('');
-                          }}
-                        >
-                          Cancel
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            type="password"
+                            minLength={8}
+                            placeholder="Password (min 8 chars)"
+                            value={resetPasswordVal}
+                            onChange={(e) => setResetPasswordVal(e.target.value)}
+                            className="h-8 text-xs"
+                            required
+                          />
+                          <Button type="submit" size="sm" className="h-8 px-2.5 text-[11px]">
+                            Save
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 px-2 text-[11px]"
+                            onClick={() => {
+                              setEditingPwUserId(null);
+                              setResetPasswordVal('');
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                        <label className="flex items-center gap-1.5 text-[11px] text-[var(--mt-text-muted)] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={resetRequireChange}
+                            onChange={(e) => setResetRequireChange(e.target.checked)}
+                            className="rounded border-[var(--mt-border)] accent-[#4169E1]"
+                          />
+                          Require password change on next sign-in
+                        </label>
                       </form>
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -682,6 +699,7 @@ export const SettingsPage: React.FC = () => {
                             onClick={() => {
                               setEditingPwUserId(u.id);
                               setResetPasswordVal('');
+                              setResetRequireChange(true);
                             }}
                             className="text-[var(--mt-accent-text)] hover:underline cursor-pointer"
                           >
@@ -754,10 +772,21 @@ export const SettingsPage: React.FC = () => {
                   onChange={(e) => setNewPassword(e.target.value)}
                 />
               </div>
-              <Button type="submit" size="sm">
-                <UserPlus className="h-3.5 w-3.5" />
-                Provision User Account
-              </Button>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--mt-text-muted)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={newRequireChange}
+                    onChange={(e) => setNewRequireChange(e.target.checked)}
+                    className="rounded border-[var(--mt-border)] accent-[#4169E1]"
+                  />
+                  Require password change on first login
+                </label>
+                <Button type="submit" size="sm">
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Provision User Account
+                </Button>
+              </div>
             </form>
           )}
         </CardContent>

@@ -82,6 +82,13 @@ export function safeCompareHex(a: string | null | undefined, b: string | null | 
   }
 }
 
+export function safeCompareSecret(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
 function createInitialSeed(): PersistedDatabase {
   const now = Date.now();
   const iso = (offsetMs: number) => new Date(now + offsetMs).toISOString();
@@ -98,20 +105,24 @@ function createInitialSeed(): PersistedDatabase {
   const device3Id = 'MTG-ESP32-003';
   const device4Id = 'MTG-ESP32-004';
   const device5Id = 'MTG-ESP32-005';
+  const device6Id = 'MTG-ESP32-006';
 
   const driver1Id = 'usr-driver-01';
   const driver2Id = 'usr-driver-02';
   const driver3Id = 'usr-driver-03';
   const driverAtmanId = 'usr-driver-atman';
+  const demoDriverId = 'usr-demo-driver';
   const authorityId = 'usr-authority-01';
   const authorityAnkitaId = 'usr-auth-ankita';
   const authorityArpitaId = 'usr-auth-arpita';
   const adminId = 'usr-admin-01';
+  const demoAdminId = 'usr-demo-admin';
 
   const activeShipmentId = 'shp-408';
   const shipment2Id = 'shp-410';
   const shipment3Id = 'shp-411';
   const shipmentOdishaId = 'shp-415';
+  const shipmentDemoDriverId = 'shp-416';
   const scheduledShipmentId = 'shp-409';
   const completedShipmentId = 'shp-401';
 
@@ -120,6 +131,16 @@ function createInitialSeed(): PersistedDatabase {
 
   const envAdminPass = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
   const adminHash = envAdminPass ? hashPassword(envAdminPass) : null;
+
+  const envDemoAdminPass = process.env.DEMO_ADMIN_PASSWORD?.trim();
+  const demoAdminHash = envDemoAdminPass
+    ? hashPassword(envDemoAdminPass)
+    : 'a53198998f002c622867ded96c6c6076:1404a8399e9cd211e76b50dd8c67afc7c80ebef677398971d98a3f3ae707ecb97d947c3865daa4c69050b95c42355f21cbbb4d77185f21a40d1de45389e10d3a';
+
+  const envDemoDriverPass = process.env.DEMO_DRIVER_PASSWORD?.trim();
+  const demoDriverHash = envDemoDriverPass
+    ? hashPassword(envDemoDriverPass)
+    : '29ec9d41ca69399efd05adfef4af8746:4e14482d399c86dc4d014b7c214cfc3a11b7d1ee832e4f5fdedced5af2f58226986508c3f6c50df30d1d354f4f8b65340a4f5ebdc7c05cadca0af18ab99b5d74';
 
   const envDriverPass = process.env.INITIAL_DRIVER_PASSWORD?.trim();
   const envAuth1Pass = process.env.INITIAL_AUTHORITY1_PASSWORD?.trim();
@@ -163,6 +184,12 @@ function createInitialSeed(): PersistedDatabase {
     { id: 'rd-415-2', device_id: device5Id, shipment_id: shipmentOdishaId, medicine_id: hepBId, temperature: 4.6, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-300_000) },
   ];
 
+  // Readings for SHP-2026-416 (Kolkata -> Kharagpur, Demo Driver Portal)
+  const shp416Readings: TemperatureReading[] = [
+    { id: 'rd-416-1', device_id: device6Id, shipment_id: shipmentDemoDriverId, medicine_id: insulinId, temperature: 4.3, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-1_200_000) },
+    { id: 'rd-416-2', device_id: device6Id, shipment_id: shipmentDemoDriverId, medicine_id: insulinId, temperature: 4.5, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-180_000) },
+  ];
+
   // Historical readings for completed shipment SHP-2026-401 (Bhubaneswar -> Sambalpur)
   const completedReadings: TemperatureReading[] = [
     { id: 'rd-401-1', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 3.8, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-86_400_000) },
@@ -190,6 +217,9 @@ function createInitialSeed(): PersistedDatabase {
     // SHP-415: Bhubaneswar -> Cuttack (NH-16 Odisha Corridor)
     { id: 'gps-415-1', shipment_id: shipmentOdishaId, device_id: device5Id, latitude: 20.2961, longitude: 85.8245, accuracy_m: 6, speed_kmh: 44, heading: 22, gps_fix: true, is_simulated: true, recorded_at: iso(-1_800_000) },
     { id: 'gps-415-2', shipment_id: shipmentOdishaId, device_id: device5Id, latitude: 20.382, longitude: 85.854, accuracy_m: 7, speed_kmh: 41, heading: 18, gps_fix: true, is_simulated: true, recorded_at: iso(-120_000) },
+    // SHP-416: Kolkata -> Kharagpur (NH-16 Demo Driver Corridor)
+    { id: 'gps-416-1', shipment_id: shipmentDemoDriverId, device_id: device6Id, latitude: 22.5726, longitude: 88.3639, accuracy_m: 6, speed_kmh: 44, heading: 245, gps_fix: true, is_simulated: true, recorded_at: iso(-1_800_000) },
+    { id: 'gps-416-2', shipment_id: shipmentDemoDriverId, device_id: device6Id, latitude: 22.435, longitude: 87.845, accuracy_m: 8, speed_kmh: 42, heading: 248, gps_fix: true, is_simulated: true, recorded_at: iso(-120_000) },
   ];
 
   return {
@@ -307,6 +337,32 @@ function createInitialSeed(): PersistedDatabase {
         must_change_password: false,
         theme_preference: 'dark',
         created_at: iso(-1_209_600_000),
+      },
+      {
+        id: demoAdminId,
+        name: 'Demo Admin Operator',
+        email: 'admin@meditempguardian.demo',
+        role: 'admin',
+        organization_id: orgId,
+        phone: '+91 98300 90001',
+        assigned_state: 'Odisha',
+        password_hash: demoAdminHash,
+        must_change_password: false,
+        theme_preference: 'system',
+        created_at: iso(-300_000_000),
+      },
+      {
+        id: demoDriverId,
+        name: 'Demo Fleet Driver',
+        email: 'driver@meditempguardian.demo',
+        role: 'driver',
+        organization_id: orgId,
+        phone: '+91 98300 90002',
+        assigned_state: 'West Bengal',
+        password_hash: demoDriverHash,
+        must_change_password: false,
+        theme_preference: 'system',
+        created_at: iso(-300_000_000),
       },
     ],
     medicines: [
@@ -762,6 +818,45 @@ function createInitialSeed(): PersistedDatabase {
         oled_status: 'SSD1306 ACTIVE · 4.6C SAFE',
         network_status: '4G LTE READY',
       },
+      {
+        id: device6Id,
+        device_name: 'Demo Cab Reefer Probe (NH-16)',
+        device_token_hash: initialTokenHash,
+        firmware_version: 'v2.5.0-ESP32-OLED',
+        connection_status: 'ONLINE',
+        ip_address: '10.42.35.42',
+        wifi_status: 'Simulated 4G Link (Demo Mode)',
+        wifi_rssi: -61,
+        sensor_connected: true,
+        buzzer_active: false,
+        red_led_active: false,
+        green_led_active: true,
+        current_temperature: 4.5,
+        last_seen: iso(-3_000),
+        last_command: null,
+        last_command_at: null,
+        created_at: iso(-400_000_000),
+        gps_module_connected: true,
+        last_gps: {
+          latitude: 22.435,
+          longitude: 87.845,
+          accuracy_m: 8,
+          speed_kmh: 42,
+          heading: 248,
+          gps_fix: true,
+          gps_status: 'LIVE',
+          is_simulated: true,
+          recorded_at: iso(-120_000),
+        },
+        alarm_repeat_interval_seconds: 20,
+        last_alarm_beep_at: null,
+        alarm_repeat_count: 0,
+        active_alarm_event_id: null,
+        offline_queue_count: 0,
+        last_heartbeat_at: iso(-3_000),
+        oled_status: 'SSD1306 ACTIVE · 4.5C SAFE',
+        network_status: '4G LTE READY',
+      },
     ],
     shipments: [
       {
@@ -1002,8 +1097,42 @@ function createInitialSeed(): PersistedDatabase {
         end_time: null,
         created_at: iso(-2_400_000),
       },
+      {
+        id: shipmentDemoDriverId,
+        shipment_code: 'SHP-2026-416',
+        medicine_id: insulinId,
+        device_id: device6Id,
+        organization_id: orgId,
+        driver_id: demoDriverId,
+        driver_name: 'Demo Fleet Driver',
+        driver_phone: '+91 98300 90002',
+        vehicle_id: 'WB-06-MC-2026',
+        origin: 'Kolkata Eastern Pharma Hub, West Bengal',
+        destination: 'Kharagpur IIT Medical Cold Store, West Bengal',
+        origin_state: 'West Bengal',
+        origin_district: 'Kolkata',
+        origin_city: 'Kolkata',
+        destination_state: 'West Bengal',
+        destination_district: 'Paschim Medinipur',
+        destination_city: 'Kharagpur',
+        origin_lat: 22.5726,
+        origin_lng: 88.3639,
+        destination_lat: 22.346,
+        destination_lng: 87.232,
+        route_corridor: 'NH-16 Kolkata → Kolaghat → Kharagpur',
+        terrain_type: 'Valley / Highway',
+        progress_percent: 48,
+        estimated_distance_km: 126,
+        gps_update_interval_seconds: 10,
+        units_count: 1600,
+        status: 'In Transit',
+        start_time: iso(-3_600_000),
+        estimated_delivery: iso(4_200_000),
+        end_time: null,
+        created_at: iso(-5_400_000),
+      },
     ],
-    readings: [...completedReadings, ...shp410Readings, ...shp411Readings, ...shp415Readings, ...activeReadings],
+    readings: [...completedReadings, ...shp410Readings, ...shp411Readings, ...shp415Readings, ...shp416Readings, ...activeReadings],
     gps_trails: gpsTrails,
     alerts: [
       {
@@ -1235,17 +1364,55 @@ export class MediTempStore {
       }
     }
 
+    // Reconcile any legacy '-ei' suffixed IDs back to canonical user IDs and remap references
+    const canonicalRemap = new Map<string, string>();
+    for (const u of db.users) {
+      if (u?.id?.endsWith('-ei')) {
+        const baseId = u.id.slice(0, -3);
+        if (seed.users.some((su) => su.id === baseId)) {
+          canonicalRemap.set(u.id, baseId);
+          u.id = baseId;
+        }
+      }
+    }
+    if (canonicalRemap.size > 0) {
+      for (const shp of db.shipments) {
+        const remapped = shp.driver_id ? canonicalRemap.get(shp.driver_id) : undefined;
+        if (remapped) {
+          shp.driver_id = remapped;
+        }
+      }
+      for (const alt of db.alerts) {
+        const remapped = alt.acknowledged_driver_id ? canonicalRemap.get(alt.acknowledged_driver_id) : undefined;
+        if (remapped) {
+          alt.acknowledged_driver_id = remapped;
+        }
+      }
+      for (const iss of db.driver_issues) {
+        const remapped = iss.driver_id ? canonicalRemap.get(iss.driver_id) : undefined;
+        if (remapped) {
+          iss.driver_id = remapped;
+        }
+      }
+      for (const st of db.setup_tokens || []) {
+        const remapped = st.user_id ? canonicalRemap.get(st.user_id) : undefined;
+        if (remapped) {
+          st.user_id = remapped;
+        }
+      }
+    }
+
     // Upgrade legacy @meditemp.local placeholder accounts in-place & deduplicate user IDs
     const userById = new Map<string, UserProfile>();
     for (const u of db.users) {
       if (!u?.id) continue;
       const existing = userById.get(u.id);
+      const seedUser = seed.users.find((su) => su.id === u.id);
+      const normalizedState =
+        u.assigned_state && easternStateSet.has(u.assigned_state)
+          ? u.assigned_state
+          : seedUser?.assigned_state || 'Odisha';
       if (!existing || existing.email.endsWith('@meditemp.local')) {
-        const seedUser = seed.users.find((su) => su.id === u.id);
-        const normalizedState =
-          u.assigned_state && easternStateSet.has(u.assigned_state)
-            ? u.assigned_state
-            : seedUser?.assigned_state || 'Odisha';
         userById.set(u.id, {
           ...u,
           assigned_state: normalizedState,
@@ -1253,21 +1420,31 @@ export class MediTempStore {
           must_change_password: u.must_change_password ?? false,
           theme_preference: u.theme_preference ?? 'system',
         });
+      } else if (!existing.password_hash && u.password_hash) {
+        existing.password_hash = u.password_hash;
+        existing.must_change_password = u.must_change_password ?? existing.must_change_password;
       }
     }
     db.users = Array.from(userById.values());
 
-    // Ensure Eastern India role accounts exist with strictly unique IDs and emails
+    // Ensure Eastern India role accounts exist with strictly unique canonical IDs and emails
     for (const seedUser of seed.users) {
       const idxById = db.users.findIndex((u) => u.id === seedUser.id);
-      const existingByEmail = db.users.find((u) => u.email.toLowerCase() === seedUser.email.toLowerCase());
+      const idxByEmail = db.users.findIndex((u) => u.email.toLowerCase() === seedUser.email.toLowerCase());
       if (idxById !== -1 && db.users[idxById].email.endsWith('@meditemp.local')) {
         db.users[idxById] = {
           ...seedUser,
           password_hash: db.users[idxById].password_hash ?? seedUser.password_hash ?? null,
         };
-      } else if (existingByEmail) {
-        // Apply env initial password hash if user was seeded without password
+      } else if (idxByEmail !== -1) {
+        const existingByEmail = db.users[idxByEmail];
+        if (existingByEmail.id !== seedUser.id && idxById === -1) {
+          const oldId = existingByEmail.id;
+          existingByEmail.id = seedUser.id;
+          for (const shp of db.shipments) {
+            if (shp.driver_id === oldId) shp.driver_id = seedUser.id;
+          }
+        }
         if (!existingByEmail.password_hash && seedUser.password_hash) {
           existingByEmail.password_hash = seedUser.password_hash;
           existingByEmail.must_change_password = seedUser.must_change_password ?? true;
@@ -1278,7 +1455,26 @@ export class MediTempStore {
       } else if (idxById === -1) {
         db.users.push(seedUser);
       } else {
-        db.users.push({ ...seedUser, id: `${seedUser.id}-ei` });
+        // Canonical ID exists with an outdated/non-seed email: preserve credentials while aligning canonical ID/email
+        db.users[idxById] = {
+          ...seedUser,
+          password_hash: db.users[idxById].password_hash ?? seedUser.password_hash ?? null,
+          must_change_password: db.users[idxById].password_hash
+            ? db.users[idxById].must_change_password ?? false
+            : seedUser.must_change_password ?? false,
+        };
+      }
+    }
+
+    // Repair missing or stale driver_id references on shipments by matching driver_name to canonical users
+    for (const shp of db.shipments) {
+      if (!shp.driver_id || !db.users.some((u) => u.id === shp.driver_id)) {
+        const matchedDriver = db.users.find(
+          (u) => u.role === 'driver' && u.name.toLowerCase() === shp.driver_name.toLowerCase()
+        );
+        if (matchedDriver) {
+          shp.driver_id = matchedDriver.id;
+        }
       }
     }
 
@@ -1373,6 +1569,13 @@ export class MediTempStore {
       }
     }
 
+    // Ensure seeded readings exist for newly added demo shipment SHP-2026-416
+    for (const rd of seed.readings) {
+      if (rd.shipment_id === 'shp-416' && !db.readings.some((r) => r.id === rd.id)) {
+        db.readings.push(rd);
+      }
+    }
+
     db.organizations = dedupeById(db.organizations);
     db.users = dedupeById(db.users);
     db.medicines = dedupeById(db.medicines);
@@ -1415,13 +1618,57 @@ export class MediTempStore {
     };
   }
 
-  public authenticateUser(email: string, password: string): UserProfile | null {
-    const user = this.db.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+  private getEnvInitialPasswordForUser(user: UserProfile): string | null {
+    if (user.id === 'usr-demo-admin') {
+      return process.env.DEMO_ADMIN_PASSWORD?.trim() || null;
+    }
+    if (user.id === 'usr-demo-driver') {
+      return process.env.DEMO_DRIVER_PASSWORD?.trim() || null;
+    }
+    if (user.id === 'usr-auth-ankita') {
+      return process.env.INITIAL_AUTHORITY1_PASSWORD?.trim() || null;
+    }
+    if (user.id === 'usr-auth-arpita') {
+      return process.env.INITIAL_AUTHORITY2_PASSWORD?.trim() || null;
+    }
+    if (user.id === 'usr-authority-01') {
+      return (
+        process.env.INITIAL_AUTHORITY1_PASSWORD?.trim() ||
+        process.env.INITIAL_AUTHORITY2_PASSWORD?.trim() ||
+        null
+      );
+    }
+    if (user.role === 'driver') {
+      return process.env.INITIAL_DRIVER_PASSWORD?.trim() || null;
+    }
+    return null;
+  }
+
+  public getUserByIdentifier(identifier: string): UserProfile | undefined {
+    const norm = identifier.trim().toLowerCase();
+    if (!norm) return undefined;
+    return this.db.users.find(
+      (u) => u.email.toLowerCase() === norm || u.id.toLowerCase() === norm
+    );
+  }
+
+  public authenticateUser(identifier: string, password: string): UserProfile | null {
+    const user = this.getUserByIdentifier(identifier);
     if (!user) return null;
 
-    // Check env override for admin
+    // Configured ADMIN_BOOTSTRAP_PASSCODE always overrides any claimed fallback hash (constant-time comparison)
     const envAdminPass = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
-    if (user.role === 'admin' && envAdminPass && password === envAdminPass) {
+    if (user.id === 'usr-admin-01' && envAdminPass && safeCompareSecret(password, envAdminPass)) {
+      return user;
+    }
+
+    // Configured DEMO_ADMIN_PASSWORD / DEMO_DRIVER_PASSWORD override demo credentials if set in env
+    const envDemoAdminPass = process.env.DEMO_ADMIN_PASSWORD?.trim();
+    if (user.id === 'usr-demo-admin' && envDemoAdminPass && safeCompareSecret(password, envDemoAdminPass)) {
+      return user;
+    }
+    const envDemoDriverPass = process.env.DEMO_DRIVER_PASSWORD?.trim();
+    if (user.id === 'usr-demo-driver' && envDemoDriverPass && safeCompareSecret(password, envDemoDriverPass)) {
       return user;
     }
 
@@ -1429,7 +1676,49 @@ export class MediTempStore {
       return user;
     }
 
+    // Fallback to configured initial env password only when account has no personal password hash yet
+    if (!user.password_hash) {
+      const envInitialPass = this.getEnvInitialPasswordForUser(user);
+      if (envInitialPass && safeCompareSecret(password, envInitialPass)) {
+        user.must_change_password = true;
+        return user;
+      }
+    }
+
     return null;
+  }
+
+  public authenticateForPortal(
+    identifier: string,
+    password: string,
+    portal?: 'admin' | 'driver'
+  ): { ok: true; user: UserProfile } | { ok: false; status: 401 | 403; error: string } {
+    const user = this.authenticateUser(identifier, password);
+    if (!user) {
+      return {
+        ok: false,
+        status: 401,
+        error: 'Invalid email, user ID, or password',
+      };
+    }
+
+    if (portal === 'admin' && !isAuthorityRole(user.role)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Driver credentials cannot access the Admin Portal. Please sign in through the Driver Portal.',
+      };
+    }
+
+    if (portal === 'driver' && isAuthorityRole(user.role)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Admin or Authority credentials cannot access the Driver Portal. Please sign in through the Admin Portal.',
+      };
+    }
+
+    return { ok: true, user };
   }
 
   public claimAdminPassword(password: string): UserProfile | null {
@@ -1459,6 +1748,7 @@ export class MediTempStore {
     phone: string;
     assigned_state?: string;
     password?: string;
+    require_change?: boolean;
   }): UserProfile {
     const user: UserProfile = {
       id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1469,7 +1759,7 @@ export class MediTempStore {
       phone: params.phone.trim() || '+91 98640 00000',
       assigned_state: params.assigned_state || 'Odisha',
       password_hash: params.password ? hashPassword(params.password) : null,
-      must_change_password: Boolean(params.password),
+      must_change_password: params.password ? params.require_change !== false : false,
       theme_preference: 'system',
       created_at: new Date().toISOString(),
     };
@@ -1492,8 +1782,17 @@ export class MediTempStore {
   public changeUserPassword(userId: string, currentPassword: string | null, newPassword: string): { ok: boolean; error?: string; user?: UserProfile } {
     const user = this.db.users.find((u) => u.id === userId);
     if (!user) return { ok: false, error: 'Account not found' };
-    if (!user.must_change_password && user.password_hash) {
-      if (!currentPassword || !verifyPassword(currentPassword, user.password_hash)) {
+    if (!user.must_change_password) {
+      const envAdminPass = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
+      const matchesAdminEnv = Boolean(
+        user.role === 'admin' && envAdminPass && currentPassword && safeCompareSecret(currentPassword, envAdminPass)
+      );
+      const matchesHash = Boolean(
+        user.password_hash && currentPassword && verifyPassword(currentPassword, user.password_hash)
+      );
+      const envInit = !user.password_hash ? this.getEnvInitialPasswordForUser(user) : null;
+      const matchesInitEnv = Boolean(envInit && currentPassword && safeCompareSecret(currentPassword, envInit));
+      if (!matchesHash && !matchesAdminEnv && !matchesInitEnv) {
         return { ok: false, error: 'Current password is incorrect' };
       }
     }
