@@ -90,7 +90,7 @@ Defined in `shared/northeast.ts` (`NORTHEAST_STATES`):
 ## 4. System Architecture
 
 ### Technology Stack
-- **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4, Radix UI primitives (`dialog`, `select`, `slider`, `switch`, `tabs`, `tooltip`), Lucide icons, Leaflet (interactive regional GPS maps with OpenStreetMap/CartoDB Dark Matter tiles), Recharts (live thermal streaming chart), Sonner (toasts), Web Audio API (audible buzzer fallback).
+- **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4, Radix UI primitives (`dialog`, `select`, `slider`, `switch`, `tabs`, `tooltip`), Lucide icons, Leaflet (interactive regional GPS maps with OpenStreetMap Standard tiles), Recharts (live thermal streaming chart), Sonner (toasts), Web Audio API (audible buzzer fallback).
 - **Backend**: Node.js + Express 4 (`server.ts`), `ws` WebSocket server (`/ws`), native `crypto` (scrypt + HMAC-SHA256 + SHA-256), `tsx` TypeScript runtime, atomic file persistence (`data/meditemp-db.json`).
 - **Shared Domain Logic**: `shared/safety.ts` and `shared/northeast.ts` shared across frontend and backend so safety threshold evaluation, excursion summaries, Haversine distance progress, and IST formatting stay identical on both sides.
 
