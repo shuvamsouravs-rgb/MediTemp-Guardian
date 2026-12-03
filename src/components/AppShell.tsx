@@ -43,7 +43,7 @@ interface AppShellProps {
 
 const NAV_ITEMS: { id: NavPageId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'authority', label: 'Authority Command', icon: Building2 },
-  { id: 'map', label: 'East & NE GPS Map', icon: MapPin },
+  { id: 'map', label: 'Eastern India GPS Map', icon: MapPin },
   { id: 'dashboard', label: 'Thermal Overview', icon: LayoutDashboard },
   { id: 'live', label: 'Live Monitoring', icon: Activity },
   { id: 'shipments', label: 'Shipments', icon: Truck },
@@ -104,7 +104,7 @@ export const AppShell: React.FC<AppShellProps> = ({ activePage, onNavigate, chil
             <p className="text-sm font-bold font-display text-[var(--mt-text)] tracking-tight truncate">
               MediTemp Guardian
             </p>
-            <p className="text-[11px] text-[var(--mt-text-muted)] truncate">East &amp; NE India Authority</p>
+            <p className="text-[11px] text-[var(--mt-text-muted)] truncate">Eastern India Authority</p>
           </div>
         </div>
 

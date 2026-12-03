@@ -138,7 +138,7 @@ export const ReportsPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4 no-print">
         <div>
           <h2 className="text-xl font-bold font-display text-[var(--mt-text)]">
-            East &amp; Northeast India Compliance Reports
+            Eastern India Compliance Reports
           </h2>
           <p className="text-sm text-[var(--mt-text-muted)]">
             Inspect historical cold-chain records in IST (DD/MM/YYYY), GPS fixes, driver acknowledgments, and export CSV or print-ready audits.
@@ -195,7 +195,7 @@ export const ReportsPage: React.FC = () => {
             <div>
               <p className="text-xs font-mono text-[var(--mt-accent-text)] flex items-center gap-1.5">
                 <FileText className="h-3.5 w-3.5" />
-                MEDITEMP GUARDIAN · EAST &amp; NORTHEAST INDIA COLD CHAIN AUDIT
+                MEDITEMP GUARDIAN · EASTERN INDIA COLD CHAIN AUDIT
               </p>
               <CardTitle className="text-xl mt-1">
                 Shipment {shipment?.shipment_code ?? '—'} · {medicine?.medicine_name ?? '—'}

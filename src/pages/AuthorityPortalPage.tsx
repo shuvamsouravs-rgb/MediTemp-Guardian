@@ -211,7 +211,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-mono text-[var(--mt-accent-text)]">
-            ORGANIZATION AUTHORITY COMMAND CENTER · EAST &amp; NORTHEAST INDIA (12 STATES)
+            ORGANIZATION AUTHORITY COMMAND CENTER · EASTERN INDIA (4 STATES)
           </p>
           <h1 className="text-2xl font-bold font-display text-[var(--mt-text)] mt-0.5">
             Regional Cold-Chain Fleet &amp; GPS Monitoring
@@ -299,7 +299,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
         ))}
       </div>
 
-      {/* Row 2: OpenStreetMap Regional View + Authority Alert Queue */}
+      {/* Row 2: Google Maps Regional View + Authority Alert Queue */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         <Card className="xl:col-span-8 flex flex-col">
           <CardHeader className="pb-3">
@@ -307,7 +307,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
               <div>
                 <CardTitle className="flex items-center gap-2">
                   <MapPin className="h-4 w-4 text-[var(--mt-accent-text)]" />
-                  East &amp; Northeast India Live Logistics &amp; GPS Map
+                  Eastern India Live Logistics &amp; GPS Map
                 </CardTitle>
                 <CardDescription>
                   Click any vehicle marker for live temperature, safe limits, GPS update time (IST), and shipment inspection.
@@ -359,7 +359,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
             {priorityAlerts.length === 0 ? (
               <div className="py-12 text-center text-xs text-[var(--mt-text-muted)]">
                 <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
-                No alerts across East &amp; Northeast India fleet.
+                No alerts across Eastern India fleet.
               </div>
             ) : (
               priorityAlerts.map((al) => {
@@ -527,7 +527,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
             <div>
               <CardTitle>Live Regional Shipment Monitoring</CardTitle>
               <CardDescription>
-                Filter across East &amp; Northeast India states, medicines, drivers, temperature status, or ESP32 connection health.
+                Filter across Eastern India states, medicines, drivers, temperature status, or ESP32 connection health.
               </CardDescription>
             </div>
           </div>

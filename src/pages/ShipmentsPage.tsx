@@ -202,10 +202,10 @@ export const ShipmentsPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold font-display text-[var(--mt-text)]">
-            East &amp; Northeast India Shipment Management
+            Eastern India Shipment Management
           </h2>
           <p className="text-sm text-[var(--mt-text-muted)]">
-            Assign cold-chain medicine profiles, regional corridors across 12 East &amp; NE states, and inspect GPS &amp; thermal logs.
+            Assign cold-chain medicine profiles, regional corridors across 4 Eastern India states, and inspect GPS &amp; thermal logs.
           </p>
         </div>
 
@@ -394,9 +394,9 @@ export const ShipmentsPage: React.FC = () => {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create East &amp; Northeast India Cold-Chain Shipment</DialogTitle>
+            <DialogTitle>Create Eastern India Cold-Chain Shipment</DialogTitle>
             <DialogDescription>
-              Assign driver, vehicle, regional corridor across the 12 supported states, ESP32 GPS unit, and medicine profile.
+              Assign driver, vehicle, regional corridor across Odisha, West Bengal, Bihar &amp; Jharkhand, ESP32 GPS unit, and medicine profile.
             </DialogDescription>
           </DialogHeader>
 
@@ -456,7 +456,7 @@ export const ShipmentsPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3">
               <div>
                 <label className="text-xs font-medium text-[var(--mt-accent-text)] block mb-1">
-                  Pickup Hub Preset (East &amp; NE India)
+                  Pickup Hub Preset (Eastern India)
                 </label>
                 <Select value={originHubId} onValueChange={applyOriginHub}>
                   <SelectTrigger>
@@ -473,7 +473,7 @@ export const ShipmentsPage: React.FC = () => {
               </div>
               <div>
                 <label className="text-xs font-medium text-[var(--mt-accent-text)] block mb-1">
-                  Delivery Hub Preset (East &amp; NE India)
+                  Delivery Hub Preset (Eastern India)
                 </label>
                 <Select value={destHubId} onValueChange={applyDestHub}>
                   <SelectTrigger>

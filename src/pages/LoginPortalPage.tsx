@@ -124,7 +124,7 @@ export const LoginPortalPage: React.FC = () => {
                 <Snowflake className="h-4 w-4 text-sky-500 dark:text-violet-400 shrink-0" />
               </div>
               <p className="text-xs sm:text-sm text-[var(--mt-text-muted)]">
-                East &amp; Northeast India Pharmaceutical Cold-Chain Telemetry &amp; GPS Tracking Platform
+                Eastern India Pharmaceutical Cold-Chain Telemetry &amp; GPS Tracking Platform
               </p>
             </div>
           </div>
@@ -132,7 +132,7 @@ export const LoginPortalPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2 text-xs text-[var(--mt-text-muted)] font-mono">
               <MapPin className="h-4 w-4 text-sky-600 dark:text-violet-400 shrink-0" />
-              <span>East &amp; NE India (12 States) · IST (DD/MM/YYYY) · Auth Required</span>
+              <span>Eastern India (4 States) · IST (DD/MM/YYYY) · Auth Required</span>
             </div>
 
             <button
@@ -210,7 +210,7 @@ export const LoginPortalPage: React.FC = () => {
                 </div>
                 <CardTitle className="text-lg mt-1">Organization Authority Portal</CardTitle>
                 <CardDescription>
-                  Multi-shipment fleet monitoring across all 12 East &amp; Northeast Indian states.
+                  Multi-shipment fleet monitoring across Odisha, West Bengal, Bihar &amp; Jharkhand.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3 text-xs text-[var(--mt-text-muted)]">
@@ -251,7 +251,7 @@ export const LoginPortalPage: React.FC = () => {
                   : 'Driver & Authority Sign-In'}
               </CardTitle>
               <CardDescription>
-                {authCatalog?.organization?.name ?? 'Northeast Pharma Cold-Chain Logistics'} · Sign in required
+                {authCatalog?.organization?.name ?? 'Eastern India Pharma Cold-Chain Logistics'} · Sign in required
               </CardDescription>
             </CardHeader>
 
@@ -414,8 +414,8 @@ export const LoginPortalPage: React.FC = () => {
       </div>
 
       <footer className="max-w-6xl w-full mx-auto pt-4 border-t border-[var(--mt-border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--mt-text-subtle)]">
-        <span>MediTemp Guardian · East &amp; Northeast India Cold-Chain Logistics</span>
-        <span>Odisha · West Bengal · Bihar · Jharkhand · Assam · Arunachal Pradesh · Meghalaya · Manipur · Mizoram · Nagaland · Tripura · Sikkim</span>
+        <span>MediTemp Guardian · Eastern India Cold-Chain Logistics</span>
+        <span>Odisha · West Bengal · Bihar · Jharkhand</span>
       </footer>
     </div>
   );

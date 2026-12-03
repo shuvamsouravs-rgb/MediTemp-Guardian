@@ -21,7 +21,7 @@ import {
   isAuthorityRole,
   isTimestampStale,
 } from '../shared/safety.js';
-import { NORTHEAST_HUBS, findHubByName, haversineKm } from '../shared/northeast.js';
+import { EASTERN_INDIA_STATES, NORTHEAST_HUBS, findHubByName, haversineKm } from '../shared/northeast.js';
 import { AuthSession, hashPassword, verifyPassword } from './auth.js';
 
 export interface UserProfile {
@@ -125,7 +125,7 @@ function createInitialSeed(): PersistedDatabase {
   const envAuth1Pass = process.env.INITIAL_AUTHORITY1_PASSWORD?.trim();
   const envAuth2Pass = process.env.INITIAL_AUTHORITY2_PASSWORD?.trim();
 
-  // 40 historical readings for active shipment SHP-2026-408 (Guwahati -> Shillong)
+  // 40 historical readings for active shipment SHP-2026-408 (Kolkata -> Durgapur)
   const activeReadings: TemperatureReading[] = [];
   for (let i = 39; i >= 0; i--) {
     const offset = -i * 180_000;
@@ -144,14 +144,14 @@ function createInitialSeed(): PersistedDatabase {
     });
   }
 
-  // Readings for SHP-2026-410 (Dimapur -> Kohima, warning range approaching upper threshold)
+  // Readings for SHP-2026-410 (Patna -> Gaya, warning range approaching upper threshold)
   const shp410Readings: TemperatureReading[] = [
     { id: 'rd-410-1', device_id: device3Id, shipment_id: shipment2Id, medicine_id: vaccineId, temperature: 5.2, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-1_800_000) },
     { id: 'rd-410-2', device_id: device3Id, shipment_id: shipment2Id, medicine_id: vaccineId, temperature: 6.4, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-900_000) },
     { id: 'rd-410-3', device_id: device3Id, shipment_id: shipment2Id, medicine_id: vaccineId, temperature: 7.5, status: 'WARNING', sensor_connected: true, is_simulated: true, recorded_at: iso(-120_000) },
   ];
 
-  // Readings for SHP-2026-411 (Silchar -> Aizawl)
+  // Readings for SHP-2026-411 (Ranchi -> Jamshedpur)
   const shp411Readings: TemperatureReading[] = [
     { id: 'rd-411-1', device_id: device4Id, shipment_id: shipment3Id, medicine_id: biologicId, temperature: 3.9, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-2_400_000) },
     { id: 'rd-411-2', device_id: device4Id, shipment_id: shipment3Id, medicine_id: biologicId, temperature: 4.1, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-600_000) },
@@ -163,7 +163,7 @@ function createInitialSeed(): PersistedDatabase {
     { id: 'rd-415-2', device_id: device5Id, shipment_id: shipmentOdishaId, medicine_id: hepBId, temperature: 4.6, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-300_000) },
   ];
 
-  // Historical readings for completed shipment SHP-2026-401 (Tezpur -> Itanagar)
+  // Historical readings for completed shipment SHP-2026-401 (Bhubaneswar -> Sambalpur)
   const completedReadings: TemperatureReading[] = [
     { id: 'rd-401-1', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 3.8, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-86_400_000) },
     { id: 'rd-401-2', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 4.5, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-84_600_000) },
@@ -174,19 +174,19 @@ function createInitialSeed(): PersistedDatabase {
     { id: 'rd-401-7', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 4.2, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-78_000_000) },
   ];
 
-  // GPS Trails for active East & Northeast India routes
+  // GPS Trails for active Eastern India routes (Odisha, West Bengal, Bihar, Jharkhand)
   const gpsTrails: GpsTrailPoint[] = [
-    // SHP-408: Guwahati -> Nongpoh (NH-6 Mountain Climb toward Shillong)
-    { id: 'gps-408-1', shipment_id: activeShipmentId, device_id: device1Id, latitude: 26.1445, longitude: 91.7362, accuracy_m: 6, speed_kmh: 42, heading: 155, gps_fix: true, is_simulated: true, recorded_at: iso(-5_400_000) },
-    { id: 'gps-408-2', shipment_id: activeShipmentId, device_id: device1Id, latitude: 26.0124, longitude: 91.8121, accuracy_m: 8, speed_kmh: 38, heading: 162, gps_fix: true, is_simulated: true, recorded_at: iso(-3_600_000) },
-    { id: 'gps-408-3', shipment_id: activeShipmentId, device_id: device1Id, latitude: 25.9025, longitude: 91.8781, accuracy_m: 9, speed_kmh: 32, heading: 170, gps_fix: true, is_simulated: true, recorded_at: iso(-1_800_000) },
-    { id: 'gps-408-4', shipment_id: activeShipmentId, device_id: device1Id, latitude: 25.792, longitude: 91.894, accuracy_m: 7, speed_kmh: 34, heading: 175, gps_fix: true, is_simulated: true, recorded_at: iso(-60_000) },
-    // SHP-410: Dimapur -> Kohima (NH-29 Hill Corridor)
-    { id: 'gps-410-1', shipment_id: shipment2Id, device_id: device3Id, latitude: 25.9091, longitude: 93.7266, accuracy_m: 8, speed_kmh: 36, heading: 130, gps_fix: true, is_simulated: true, recorded_at: iso(-3_600_000) },
-    { id: 'gps-410-2', shipment_id: shipment2Id, device_id: device3Id, latitude: 25.784, longitude: 93.918, accuracy_m: 11, speed_kmh: 26, heading: 124, gps_fix: true, is_simulated: true, recorded_at: iso(-120_000) },
-    // SHP-411: Silchar -> Aizawl (NH-306 Mizoram Ridge)
-    { id: 'gps-411-1', shipment_id: shipment3Id, device_id: device4Id, latitude: 24.8333, longitude: 92.7789, accuracy_m: 7, speed_kmh: 40, heading: 185, gps_fix: true, is_simulated: true, recorded_at: iso(-4_200_000) },
-    { id: 'gps-411-2', shipment_id: shipment3Id, device_id: device4Id, latitude: 24.415, longitude: 92.742, accuracy_m: 10, speed_kmh: 29, heading: 182, gps_fix: true, is_simulated: true, recorded_at: iso(-600_000) },
+    // SHP-408: Kolkata -> Durgapur (NH-19 West Bengal Corridor)
+    { id: 'gps-408-1', shipment_id: activeShipmentId, device_id: device1Id, latitude: 22.5726, longitude: 88.3639, accuracy_m: 6, speed_kmh: 42, heading: 315, gps_fix: true, is_simulated: true, recorded_at: iso(-5_400_000) },
+    { id: 'gps-408-2', shipment_id: activeShipmentId, device_id: device1Id, latitude: 22.921, longitude: 88.015, accuracy_m: 8, speed_kmh: 46, heading: 318, gps_fix: true, is_simulated: true, recorded_at: iso(-3_600_000) },
+    { id: 'gps-408-3', shipment_id: activeShipmentId, device_id: device1Id, latitude: 23.2324, longitude: 87.8615, accuracy_m: 9, speed_kmh: 44, heading: 310, gps_fix: true, is_simulated: true, recorded_at: iso(-1_800_000) },
+    { id: 'gps-408-4', shipment_id: activeShipmentId, device_id: device1Id, latitude: 23.385, longitude: 87.542, accuracy_m: 7, speed_kmh: 40, heading: 305, gps_fix: true, is_simulated: true, recorded_at: iso(-60_000) },
+    // SHP-410: Patna -> Gaya (NH-22 Bihar Corridor)
+    { id: 'gps-410-1', shipment_id: shipment2Id, device_id: device3Id, latitude: 25.5941, longitude: 85.1376, accuracy_m: 8, speed_kmh: 36, heading: 190, gps_fix: true, is_simulated: true, recorded_at: iso(-3_600_000) },
+    { id: 'gps-410-2', shipment_id: shipment2Id, device_id: device3Id, latitude: 25.213, longitude: 85.012, accuracy_m: 11, speed_kmh: 30, heading: 186, gps_fix: true, is_simulated: true, recorded_at: iso(-120_000) },
+    // SHP-411: Ranchi -> Jamshedpur (NH-43 / NH-18 Jharkhand Corridor)
+    { id: 'gps-411-1', shipment_id: shipment3Id, device_id: device4Id, latitude: 23.3441, longitude: 85.3096, accuracy_m: 7, speed_kmh: 40, heading: 122, gps_fix: true, is_simulated: true, recorded_at: iso(-4_200_000) },
+    { id: 'gps-411-2', shipment_id: shipment3Id, device_id: device4Id, latitude: 23.081, longitude: 85.792, accuracy_m: 10, speed_kmh: 34, heading: 124, gps_fix: true, is_simulated: true, recorded_at: iso(-600_000) },
     // SHP-415: Bhubaneswar -> Cuttack (NH-16 Odisha Corridor)
     { id: 'gps-415-1', shipment_id: shipmentOdishaId, device_id: device5Id, latitude: 20.2961, longitude: 85.8245, accuracy_m: 6, speed_kmh: 44, heading: 22, gps_fix: true, is_simulated: true, recorded_at: iso(-1_800_000) },
     { id: 'gps-415-2', shipment_id: shipmentOdishaId, device_id: device5Id, latitude: 20.382, longitude: 85.854, accuracy_m: 7, speed_kmh: 41, heading: 18, gps_fix: true, is_simulated: true, recorded_at: iso(-120_000) },
@@ -196,11 +196,11 @@ function createInitialSeed(): PersistedDatabase {
     organizations: [
       {
         id: orgId,
-        name: 'East & Northeast Pharma Cold-Chain Logistics',
-        code: 'ENEPCL-12',
-        primary_state: 'Assam',
-        emergency_hotline: '+91 361 223 4500',
-        contact_email: 'control@nepharma.in',
+        name: 'Eastern India Pharma Cold-Chain Logistics',
+        code: 'EIPCL-04',
+        primary_state: 'Odisha',
+        emergency_hotline: '+91 674 223 4500',
+        contact_email: 'control@eastpharma.in',
       },
     ],
     users: [
@@ -210,8 +210,8 @@ function createInitialSeed(): PersistedDatabase {
         email: 'b.das@nepharma.in',
         role: 'driver',
         organization_id: orgId,
-        phone: '+91 98640 21455',
-        assigned_state: 'Assam',
+        phone: '+91 98300 21455',
+        assigned_state: 'West Bengal',
         password_hash: null,
         must_change_password: false,
         theme_preference: 'dark',
@@ -223,8 +223,8 @@ function createInitialSeed(): PersistedDatabase {
         email: 't.ngullie@nepharma.in',
         role: 'driver',
         organization_id: orgId,
-        phone: '+91 94360 55812',
-        assigned_state: 'Nagaland',
+        phone: '+91 94310 55812',
+        assigned_state: 'Bihar',
         password_hash: null,
         must_change_password: false,
         theme_preference: 'dark',
@@ -236,8 +236,8 @@ function createInitialSeed(): PersistedDatabase {
         email: 'l.sailo@nepharma.in',
         role: 'driver',
         organization_id: orgId,
-        phone: '+91 98620 77319',
-        assigned_state: 'Mizoram',
+        phone: '+91 98350 77319',
+        assigned_state: 'Jharkhand',
         password_hash: null,
         must_change_password: false,
         theme_preference: 'dark',
@@ -262,8 +262,8 @@ function createInitialSeed(): PersistedDatabase {
         email: 'authority@nepharma.in',
         role: 'authority',
         organization_id: orgId,
-        phone: '+91 98640 11200',
-        assigned_state: 'Assam',
+        phone: '+91 98300 11200',
+        assigned_state: 'West Bengal',
         password_hash: null,
         must_change_password: false,
         theme_preference: 'dark',
@@ -301,8 +301,8 @@ function createInitialSeed(): PersistedDatabase {
         email: 'admin@nepharma.in',
         role: 'admin',
         organization_id: orgId,
-        phone: '+91 98640 99001',
-        assigned_state: 'Assam',
+        phone: '+91 99370 99001',
+        assigned_state: 'Odisha',
         password_hash: adminHash,
         must_change_password: false,
         theme_preference: 'dark',
@@ -575,7 +575,7 @@ function createInitialSeed(): PersistedDatabase {
     devices: [
       {
         id: device1Id,
-        device_name: 'Cargo Bay Probe Alpha (NH-6)',
+        device_name: 'Cargo Bay Probe Alpha (NH-19)',
         device_token_hash: initialTokenHash,
         firmware_version: 'v2.4.0-ESP32-GPS',
         connection_status: 'ONLINE',
@@ -593,11 +593,11 @@ function createInitialSeed(): PersistedDatabase {
         created_at: iso(-1_200_000_000),
         gps_module_connected: true,
         last_gps: {
-          latitude: 25.792,
-          longitude: 91.894,
+          latitude: 23.385,
+          longitude: 87.542,
           accuracy_m: 7,
-          speed_kmh: 34,
-          heading: 175,
+          speed_kmh: 40,
+          heading: 305,
           gps_fix: true,
           gps_status: 'LIVE',
           is_simulated: true,
@@ -617,7 +617,7 @@ function createInitialSeed(): PersistedDatabase {
         firmware_version: 'v2.4.0-ESP32-GPS',
         connection_status: 'OFFLINE',
         ip_address: null,
-        wifi_status: 'Standby at Tezpur Depot',
+        wifi_status: 'Standby at Sambalpur Depot',
         wifi_rssi: null,
         sensor_connected: false,
         buzzer_active: false,
@@ -630,8 +630,8 @@ function createInitialSeed(): PersistedDatabase {
         created_at: iso(-1_100_000_000),
         gps_module_connected: false,
         last_gps: {
-          latitude: 27.0844,
-          longitude: 93.6053,
+          latitude: 21.4669,
+          longitude: 83.9812,
           accuracy_m: 12,
           speed_kmh: 0,
           heading: 0,
@@ -649,7 +649,7 @@ function createInitialSeed(): PersistedDatabase {
       },
       {
         id: device3Id,
-        device_name: 'Kohima Hill Reefer Probe',
+        device_name: 'Gaya Corridor Reefer Probe',
         device_token_hash: initialTokenHash,
         firmware_version: 'v2.4.0-ESP32-GPS',
         connection_status: 'ONLINE',
@@ -667,11 +667,11 @@ function createInitialSeed(): PersistedDatabase {
         created_at: iso(-900_000_000),
         gps_module_connected: true,
         last_gps: {
-          latitude: 25.784,
-          longitude: 93.918,
+          latitude: 25.213,
+          longitude: 85.012,
           accuracy_m: 11,
-          speed_kmh: 26,
-          heading: 124,
+          speed_kmh: 30,
+          heading: 186,
           gps_fix: true,
           gps_status: 'LIVE',
           is_simulated: true,
@@ -686,7 +686,7 @@ function createInitialSeed(): PersistedDatabase {
       },
       {
         id: device4Id,
-        device_name: 'Mizoram Ridge Cold Box',
+        device_name: 'Jharkhand Plateau Cold Box',
         device_token_hash: initialTokenHash,
         firmware_version: 'v2.4.0-ESP32-GPS',
         connection_status: 'ONLINE',
@@ -704,11 +704,11 @@ function createInitialSeed(): PersistedDatabase {
         created_at: iso(-800_000_000),
         gps_module_connected: true,
         last_gps: {
-          latitude: 24.415,
-          longitude: 92.742,
+          latitude: 23.081,
+          longitude: 85.792,
           accuracy_m: 10,
-          speed_kmh: 29,
-          heading: 182,
+          speed_kmh: 34,
+          heading: 124,
           gps_fix: true,
           gps_status: 'LIVE',
           is_simulated: true,
@@ -772,24 +772,24 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         driver_id: driver1Id,
         driver_name: 'Bikash Das',
-        driver_phone: '+91 98640 21455',
-        vehicle_id: 'AS-01-RC-4412',
-        origin: 'Guwahati Central Cold Hub, Assam',
-        destination: 'Shillong NEIGRIHMS Cold Store, Meghalaya',
-        origin_state: 'Assam',
-        origin_district: 'Kamrup Metropolitan',
-        origin_city: 'Guwahati',
-        destination_state: 'Meghalaya',
-        destination_district: 'East Khasi Hills',
-        destination_city: 'Shillong',
-        origin_lat: 26.1445,
-        origin_lng: 91.7362,
-        destination_lat: 25.5788,
-        destination_lng: 91.8933,
-        route_corridor: 'NH-6 Guwahati → Jorabat → Nongpoh → Shillong',
-        terrain_type: 'Mountainous',
+        driver_phone: '+91 98300 21455',
+        vehicle_id: 'WB-02-RC-4412',
+        origin: 'Kolkata Eastern Pharma Hub, West Bengal',
+        destination: 'Durgapur Regional Pharma Warehouse, West Bengal',
+        origin_state: 'West Bengal',
+        origin_district: 'Kolkata',
+        origin_city: 'Kolkata',
+        destination_state: 'West Bengal',
+        destination_district: 'Paschim Bardhaman',
+        destination_city: 'Durgapur',
+        origin_lat: 22.5726,
+        origin_lng: 88.3639,
+        destination_lat: 23.5204,
+        destination_lng: 87.3119,
+        route_corridor: 'NH-19 Kolkata → Bardhaman → Durgapur',
+        terrain_type: 'Valley / Highway',
         progress_percent: 62,
-        estimated_distance_km: 102,
+        estimated_distance_km: 170,
         gps_update_interval_seconds: 10,
         units_count: 1400,
         status: 'In Transit',
@@ -806,24 +806,24 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         driver_id: driver2Id,
         driver_name: 'Theja Ngullie',
-        driver_phone: '+91 94360 55812',
-        vehicle_id: 'NL-07-CD-1190',
-        origin: 'Dimapur Railhead Pharma Depot, Nagaland',
-        destination: 'Kohima Naga Hospital Depot, Nagaland',
-        origin_state: 'Nagaland',
-        origin_district: 'Dimapur',
-        origin_city: 'Dimapur',
-        destination_state: 'Nagaland',
-        destination_district: 'Kohima',
-        destination_city: 'Kohima',
-        origin_lat: 25.9091,
-        origin_lng: 93.7266,
-        destination_lat: 25.6751,
-        destination_lng: 94.1086,
-        route_corridor: 'NH-29 Dimapur → Chümoukedima → Kohima',
-        terrain_type: 'Mountainous',
+        driver_phone: '+91 94310 55812',
+        vehicle_id: 'BR-01-CD-1190',
+        origin: 'Patna Bihar Regional Cold Depot, Bihar',
+        destination: 'Gaya ANMMCH Vaccine Store, Bihar',
+        origin_state: 'Bihar',
+        origin_district: 'Patna',
+        origin_city: 'Patna',
+        destination_state: 'Bihar',
+        destination_district: 'Gaya',
+        destination_city: 'Gaya',
+        origin_lat: 25.5941,
+        origin_lng: 85.1376,
+        destination_lat: 24.7914,
+        destination_lng: 85.0002,
+        route_corridor: 'NH-22 Patna → Jehanabad → Gaya',
+        terrain_type: 'Valley / Highway',
         progress_percent: 54,
-        estimated_distance_km: 74,
+        estimated_distance_km: 105,
         gps_update_interval_seconds: 10,
         units_count: 2200,
         status: 'In Transit',
@@ -840,24 +840,24 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         driver_id: driver3Id,
         driver_name: 'Lalrinmawia Sailo',
-        driver_phone: '+91 98620 77319',
-        vehicle_id: 'MZ-01-TR-2084',
-        origin: 'Silchar Medical College Cold Hub, Assam',
-        destination: 'Aizawl Civil Hospital Store, Mizoram',
-        origin_state: 'Assam',
-        origin_district: 'Cachar',
-        origin_city: 'Silchar',
-        destination_state: 'Mizoram',
-        destination_district: 'Aizawl',
-        destination_city: 'Aizawl',
-        origin_lat: 24.8333,
-        origin_lng: 92.7789,
-        destination_lat: 23.7271,
-        destination_lng: 92.7176,
-        route_corridor: 'NH-306 Silchar → Vairengte → Kolasib → Aizawl',
-        terrain_type: 'Remote Hill Route',
+        driver_phone: '+91 98350 77319',
+        vehicle_id: 'JH-01-TR-2084',
+        origin: 'Ranchi Jharkhand Medical Store, Jharkhand',
+        destination: 'Jamshedpur Tata Main Cold Pharmacy, Jharkhand',
+        origin_state: 'Jharkhand',
+        origin_district: 'Ranchi',
+        origin_city: 'Ranchi',
+        destination_state: 'Jharkhand',
+        destination_district: 'East Singhbhum',
+        destination_city: 'Jamshedpur',
+        origin_lat: 23.3441,
+        origin_lng: 85.3096,
+        destination_lat: 22.8046,
+        destination_lng: 86.2029,
+        route_corridor: 'NH-43 / NH-18 Ranchi → Bundu → Jamshedpur',
+        terrain_type: 'Mountainous',
         progress_percent: 38,
-        estimated_distance_km: 172,
+        estimated_distance_km: 128,
         gps_update_interval_seconds: 15,
         units_count: 850,
         status: 'In Transit',
@@ -874,24 +874,24 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         driver_id: driver1Id,
         driver_name: 'Bikash Das',
-        driver_phone: '+91 98640 21455',
-        vehicle_id: 'AS-01-RC-4412',
-        origin: 'Guwahati Central Cold Hub, Assam',
-        destination: 'Agartala GBP Hospital Cold Chain, Tripura',
-        origin_state: 'Assam',
-        origin_district: 'Kamrup Metropolitan',
-        origin_city: 'Guwahati',
-        destination_state: 'Tripura',
-        destination_district: 'West Tripura',
-        destination_city: 'Agartala',
-        origin_lat: 26.1445,
-        origin_lng: 91.7362,
-        destination_lat: 23.8315,
-        destination_lng: 91.2868,
-        route_corridor: 'NH-6 / NH-8 Guwahati → Badarpur → Agartala',
+        driver_phone: '+91 98300 21455',
+        vehicle_id: 'BR-01-RC-4412',
+        origin: 'Patna Bihar Regional Cold Depot, Bihar',
+        destination: 'Muzaffarpur SKMCH Pharmacy Hub, Bihar',
+        origin_state: 'Bihar',
+        origin_district: 'Patna',
+        origin_city: 'Patna',
+        destination_state: 'Bihar',
+        destination_district: 'Muzaffarpur',
+        destination_city: 'Muzaffarpur',
+        origin_lat: 25.5941,
+        origin_lng: 85.1376,
+        destination_lat: 26.1197,
+        destination_lng: 85.391,
+        route_corridor: 'NH-22 Patna → Hajipur → Muzaffarpur',
         terrain_type: 'Valley / Highway',
         progress_percent: 0,
-        estimated_distance_km: 528,
+        estimated_distance_km: 74,
         gps_update_interval_seconds: 15,
         units_count: 3000,
         status: 'Scheduled',
@@ -908,24 +908,24 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         driver_id: driver2Id,
         driver_name: 'Theja Ngullie',
-        driver_phone: '+91 94360 55812',
-        vehicle_id: 'AS-12-CF-8821',
-        origin: 'Tezpur Medical Regional Depot, Assam',
-        destination: 'Itanagar State Vaccine Depot, Arunachal Pradesh',
-        origin_state: 'Assam',
-        origin_district: 'Sonitpur',
-        origin_city: 'Tezpur',
-        destination_state: 'Arunachal Pradesh',
-        destination_district: 'Papum Pare',
-        destination_city: 'Itanagar',
-        origin_lat: 26.6528,
-        origin_lng: 92.7926,
-        destination_lat: 27.0844,
-        destination_lng: 93.6053,
-        route_corridor: 'NH-15 / NH-415 Tezpur → Banderdewa → Itanagar',
-        terrain_type: 'Mountainous',
+        driver_phone: '+91 94310 55812',
+        vehicle_id: 'OD-02-CF-8821',
+        origin: 'Bhubaneswar AIIMS Odisha Hub, Odisha',
+        destination: 'Sambalpur VIMSAR District Depot, Odisha',
+        origin_state: 'Odisha',
+        origin_district: 'Khordha',
+        origin_city: 'Bhubaneswar',
+        destination_state: 'Odisha',
+        destination_district: 'Sambalpur',
+        destination_city: 'Sambalpur',
+        origin_lat: 20.2961,
+        origin_lng: 85.8245,
+        destination_lat: 21.4669,
+        destination_lng: 83.9812,
+        route_corridor: 'NH-55 Bhubaneswar → Angul → Sambalpur',
+        terrain_type: 'Valley / Highway',
         progress_percent: 100,
-        estimated_distance_km: 168,
+        estimated_distance_km: 274,
         gps_update_interval_seconds: 15,
         units_count: 950,
         status: 'Delivered',
@@ -976,7 +976,7 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         driver_id: driver2Id,
         driver_name: 'Theja Ngullie',
-        driver_phone: '+91 94360 55812',
+        driver_phone: '+91 94310 55812',
         vehicle_id: 'WB-02-RC-7714',
         origin: 'Kolkata Eastern Pharma Hub, West Bengal',
         destination: 'Siliguri North Bengal Corridor Hub, West Bengal',
@@ -990,7 +990,7 @@ function createInitialSeed(): PersistedDatabase {
         origin_lng: 88.3639,
         destination_lat: 26.7271,
         destination_lng: 88.3953,
-        route_corridor: 'NH-12 Kolkata → Malda → Siliguri (NE Gateway)',
+        route_corridor: 'NH-12 Kolkata → Malda → Siliguri (North Bengal Corridor)',
         terrain_type: 'Valley / Highway',
         progress_percent: 0,
         estimated_distance_km: 562,
@@ -1014,8 +1014,8 @@ function createInitialSeed(): PersistedDatabase {
         alert_type: 'HIGH_TEMP_WARNING',
         severity: 'WARNING',
         temperature: 7.5,
-        message: 'Measured 7.5°C approaching 8.0°C upper threshold on NH-29 climb.',
-        driver_guidance: 'Monitor refrigeration cycle on uphill stretch toward Kohima.',
+        message: 'Measured 7.5°C approaching 8.0°C upper threshold on NH-22 corridor.',
+        driver_guidance: 'Monitor refrigeration cycle on approach toward Gaya.',
         acknowledged: false,
         acknowledged_by: null,
         acknowledged_at: null,
@@ -1024,8 +1024,8 @@ function createInitialSeed(): PersistedDatabase {
         repeat_interval_seconds: 20,
         repeat_count: 1,
         last_triggered_at: iso(-120_000),
-        latitude: 25.784,
-        longitude: 93.918,
+        latitude: 25.213,
+        longitude: 85.012,
       },
       {
         id: 'alt-hist-401',
@@ -1035,7 +1035,7 @@ function createInitialSeed(): PersistedDatabase {
         alert_type: 'HIGH_TEMP_EXCURSION',
         severity: 'CRITICAL',
         temperature: 6.9,
-        message: 'Measured 6.9°C exceeded configured maximum of 6.0°C during Banderdewa checkpoint transfer.',
+        message: 'Measured 6.9°C exceeded configured maximum of 6.0°C during Angul checkpoint transfer.',
         driver_guidance: 'Inspect cargo seal and restore active cooling immediately.',
         acknowledged: true,
         acknowledged_by: 'Theja Ngullie',
@@ -1047,8 +1047,8 @@ function createInitialSeed(): PersistedDatabase {
         repeat_interval_seconds: 20,
         repeat_count: 4,
         last_triggered_at: iso(-82_120_000),
-        latitude: 27.01,
-        longitude: 93.75,
+        latitude: 20.84,
+        longitude: 85.1,
         excursion_started_at: iso(-82_200_000),
       },
     ],
@@ -1073,7 +1073,7 @@ function createInitialSeed(): PersistedDatabase {
         shipment_id: activeShipmentId,
         event_type: 'CREATED',
         title: 'Dispatch Manifest Created',
-        detail: '1,400 units Insulin Glargine assigned to Bikash Das (AS-01-RC-4412).',
+        detail: '1,400 units Insulin assigned to Bikash Das (WB-02-RC-4412).',
         actor_name: 'Dr. Ananya Sharma',
         created_at: iso(-10_800_000),
       },
@@ -1081,8 +1081,8 @@ function createInitialSeed(): PersistedDatabase {
         id: 'tl-408-2',
         shipment_id: activeShipmentId,
         event_type: 'STARTED',
-        title: 'Departed Guwahati Central Cold Hub',
-        detail: 'Pre-chilled cargo bay verified at 4.6°C on NH-6 corridor.',
+        title: 'Departed Kolkata Eastern Pharma Hub',
+        detail: 'Pre-chilled cargo bay verified at 4.6°C on NH-19 corridor.',
         actor_name: 'Bikash Das',
         created_at: iso(-7_200_000),
       },
@@ -1091,7 +1091,7 @@ function createInitialSeed(): PersistedDatabase {
         shipment_id: completedShipmentId,
         event_type: 'TEMP_ALERT',
         title: 'Critical Excursion Detected (6.9°C)',
-        detail: 'Above 6.0°C maximum near Banderdewa checkpoint.',
+        detail: 'Above 6.0°C maximum near Angul checkpoint.',
         actor_name: 'MTG-ESP32-002',
         created_at: iso(-82_200_000),
       },
@@ -1108,7 +1108,7 @@ function createInitialSeed(): PersistedDatabase {
         id: 'tl-401-3',
         shipment_id: completedShipmentId,
         event_type: 'DELIVERED',
-        title: 'Delivered to Itanagar State Vaccine Depot',
+        title: 'Delivered to Sambalpur VIMSAR District Depot',
         detail: 'Cold-chain audit log archived.',
         actor_name: 'Theja Ngullie',
         created_at: iso(-78_000_000),
@@ -1126,7 +1126,7 @@ function createInitialSeed(): PersistedDatabase {
       gps_update_interval_seconds: 10,
       gps_simulation_enabled: true,
       alarm_repeat_interval_seconds: 20,
-      region_focus: 'East & Northeast India',
+      region_focus: 'Eastern India',
       theme_preference: 'dark',
     },
     active_shipment_id: activeShipmentId,
@@ -1170,12 +1170,13 @@ export class MediTempStore {
   }
 
   /**
-   * Non-destructive upgrade if an older pre-NE-India data/meditemp-db.json exists on disk.
+   * Non-destructive upgrade if an older data/meditemp-db.json exists on disk.
    */
   private migrateLegacyDatabase(parsed: Partial<PersistedDatabase>): PersistedDatabase {
     const seed = createInitialSeed();
     const envToken = process.env.ESP32_DEFAULT_DEVICE_TOKEN?.trim();
     const envTokenHash = envToken ? hashToken(envToken) : null;
+    const easternStateSet = new Set<string>(EASTERN_INDIA_STATES);
 
     const db: PersistedDatabase = {
       organizations: parsed.organizations?.length ? parsed.organizations : seed.organizations,
@@ -1203,7 +1204,7 @@ export class MediTempStore {
         ),
         gps_update_interval_seconds: parsed.settings?.gps_update_interval_seconds ?? 10,
         gps_simulation_enabled: parsed.settings?.gps_simulation_enabled ?? true,
-        region_focus: 'East & Northeast India',
+        region_focus: 'Eastern India',
         theme_preference: parsed.settings?.theme_preference ?? 'dark',
       },
       active_shipment_id: parsed.active_shipment_id || seed.active_shipment_id,
@@ -1219,14 +1220,35 @@ export class MediTempStore {
       return Array.from(map.values());
     };
 
+    // Upgrade organization metadata from legacy East & Northeast India to Eastern India
+    for (const org of db.organizations) {
+      if (
+        !easternStateSet.has(org.primary_state) ||
+        org.name.toLowerCase().includes('northeast') ||
+        org.code === 'ENEPCL-12'
+      ) {
+        org.name = seed.organizations[0].name;
+        org.code = seed.organizations[0].code;
+        org.primary_state = seed.organizations[0].primary_state;
+        org.emergency_hotline = seed.organizations[0].emergency_hotline;
+        org.contact_email = seed.organizations[0].contact_email;
+      }
+    }
+
     // Upgrade legacy @meditemp.local placeholder accounts in-place & deduplicate user IDs
     const userById = new Map<string, UserProfile>();
     for (const u of db.users) {
       if (!u?.id) continue;
       const existing = userById.get(u.id);
       if (!existing || existing.email.endsWith('@meditemp.local')) {
+        const seedUser = seed.users.find((su) => su.id === u.id);
+        const normalizedState =
+          u.assigned_state && easternStateSet.has(u.assigned_state)
+            ? u.assigned_state
+            : seedUser?.assigned_state || 'Odisha';
         userById.set(u.id, {
           ...u,
+          assigned_state: normalizedState,
           password_hash: u.password_hash ?? existing?.password_hash ?? null,
           must_change_password: u.must_change_password ?? false,
           theme_preference: u.theme_preference ?? 'system',
@@ -1235,7 +1257,7 @@ export class MediTempStore {
     }
     db.users = Array.from(userById.values());
 
-    // Ensure East & NE India role accounts exist with strictly unique IDs and emails
+    // Ensure Eastern India role accounts exist with strictly unique IDs and emails
     for (const seedUser of seed.users) {
       const idxById = db.users.findIndex((u) => u.id === seedUser.id);
       const existingByEmail = db.users.find((u) => u.email.toLowerCase() === seedUser.email.toLowerCase());
@@ -1250,10 +1272,13 @@ export class MediTempStore {
           existingByEmail.password_hash = seedUser.password_hash;
           existingByEmail.must_change_password = seedUser.must_change_password ?? true;
         }
+        if (!existingByEmail.assigned_state || !easternStateSet.has(existingByEmail.assigned_state)) {
+          existingByEmail.assigned_state = seedUser.assigned_state;
+        }
       } else if (idxById === -1) {
         db.users.push(seedUser);
       } else {
-        db.users.push({ ...seedUser, id: `${seedUser.id}-ne` });
+        db.users.push({ ...seedUser, id: `${seedUser.id}-ei` });
       }
     }
 
@@ -1284,26 +1309,62 @@ export class MediTempStore {
       }
     }
 
-    // Ensure devices 3, 4, 5 exist for multi-shipment East & NE monitoring
+    // Ensure devices 1..5 exist and migrate any legacy Northeast device names/GPS to Eastern India
     for (const seedDev of seed.devices) {
-      if (!db.devices.some((d) => d.id === seedDev.id)) {
+      const existingDev = db.devices.find((d) => d.id === seedDev.id);
+      if (!existingDev) {
         db.devices.push(seedDev);
+      } else if (
+        (existingDev.last_gps && existingDev.last_gps.longitude > 89.9) ||
+        /nh-6|tezpur|kohima|mizoram/i.test(`${existingDev.device_name} ${existingDev.wifi_status}`)
+      ) {
+        existingDev.device_name = seedDev.device_name;
+        if (existingDev.wifi_status.includes('Tezpur')) {
+          existingDev.wifi_status = seedDev.wifi_status;
+        }
+        existingDev.last_gps = seedDev.last_gps;
       }
     }
-    // Ensure regional fields are populated on legacy shipments
-    for (const shp of db.shipments) {
+
+    // Migrate any legacy Northeast India shipments to Eastern India equivalents
+    const migratedShipmentIds = new Set<string>();
+    for (let i = 0; i < db.shipments.length; i++) {
+      const shp = db.shipments[i];
       const seedMatch = seed.shipments.find((s) => s.id === shp.id);
-      if (seedMatch && !shp.origin_state) {
-        Object.assign(shp, {
+      const hasNonEasternOrigin = !shp.origin_state || !easternStateSet.has(shp.origin_state);
+      const hasNonEasternDest = !shp.destination_state || !easternStateSet.has(shp.destination_state);
+      const hasLegacyNeGateway = shp.route_corridor?.includes('(NE Gateway)');
+      if (seedMatch && (hasNonEasternOrigin || hasNonEasternDest || hasLegacyNeGateway)) {
+        db.shipments[i] = {
           ...seedMatch,
-          medicine_id: shp.medicine_id,
-          status: shp.status,
-        });
+          medicine_id: shp.medicine_id || seedMatch.medicine_id,
+          status: shp.status || seedMatch.status,
+        };
+        migratedShipmentIds.add(shp.id);
       }
     }
     for (const seedShp of seed.shipments) {
       if (!db.shipments.some((s) => s.id === seedShp.id)) {
         db.shipments.push(seedShp);
+      }
+    }
+
+    // Replace stale Northeast GPS trails, alerts, and timeline entries for migrated seed shipments
+    if (migratedShipmentIds.size > 0) {
+      db.gps_trails = db.gps_trails.filter(
+        (t) => !migratedShipmentIds.has(t.shipment_id) && t.longitude <= 89.9
+      );
+      db.alerts = db.alerts.filter(
+        (a) => !['alt-410-warn', 'alt-hist-401'].includes(a.id)
+      );
+      db.timeline = db.timeline.filter(
+        (tl) => !['tl-408-1', 'tl-408-2', 'tl-401-1', 'tl-401-2', 'tl-401-3'].includes(tl.id)
+      );
+      for (const al of seed.alerts) {
+        if (!db.alerts.some((a) => a.id === al.id)) db.alerts.push(al);
+      }
+      for (const tl of seed.timeline) {
+        if (!db.timeline.some((t) => t.id === tl.id)) db.timeline.push(tl);
       }
     }
     for (const trail of seed.gps_trails) {
@@ -1406,7 +1467,7 @@ export class MediTempStore {
       role: params.role,
       organization_id: this.db.organizations[0]?.id || 'org-ne-pharma-01',
       phone: params.phone.trim() || '+91 98640 00000',
-      assigned_state: params.assigned_state || 'Assam',
+      assigned_state: params.assigned_state || 'Odisha',
       password_hash: params.password ? hashPassword(params.password) : null,
       must_change_password: Boolean(params.password),
       theme_preference: 'system',
@@ -2283,7 +2344,7 @@ export class MediTempStore {
       this.lastGpsSimTickMs = nowMs;
     }
 
-    // Advance secondary active shipments gently so the Authority Northeast India map shows multi-shipment telemetry
+    // Advance secondary active shipments gently so the Authority Eastern India map shows multi-shipment telemetry
     for (const shp of activeShipments) {
       if (shp.id === primaryShipment.id) continue;
       const sDev = this.getDevice(shp.device_id);
@@ -2367,10 +2428,10 @@ export class MediTempStore {
   } | null {
     if (!dev.gps_module_connected) return null;
 
-    const origLat = shipment.origin_lat ?? 26.1445;
-    const origLng = shipment.origin_lng ?? 91.7362;
-    const destLat = shipment.destination_lat ?? 25.5788;
-    const destLng = shipment.destination_lng ?? 91.8933;
+    const origLat = shipment.origin_lat ?? 22.5726;
+    const origLng = shipment.origin_lng ?? 88.3639;
+    const destLat = shipment.destination_lat ?? 23.5204;
+    const destLng = shipment.destination_lng ?? 87.3119;
 
     const currLat = dev.last_gps?.latitude ?? origLat;
     const currLng = dev.last_gps?.longitude ?? origLng;
@@ -2496,8 +2557,8 @@ export class MediTempStore {
           sensorConnected: dev.sensor_connected,
           isSimulated: true,
           gps: (shipment ? this.computeNextSimulatedGps(shipment, dev) : null) ?? {
-            latitude: shipment?.origin_lat ?? 26.1445,
-            longitude: shipment?.origin_lng ?? 91.7362,
+            latitude: shipment?.origin_lat ?? 22.5726,
+            longitude: shipment?.origin_lng ?? 88.3639,
             accuracy_m: 8,
             speed_kmh: 32,
             heading: 145,
@@ -2655,10 +2716,10 @@ export class MediTempStore {
     const originHub = findHubByName(input.origin);
     const destHub = findHubByName(input.destination);
 
-    const originLat = input.origin_lat ?? originHub?.lat ?? 26.1445;
-    const originLng = input.origin_lng ?? originHub?.lng ?? 91.7362;
-    const destLat = input.destination_lat ?? destHub?.lat ?? 25.5788;
-    const destLng = input.destination_lng ?? destHub?.lng ?? 91.8933;
+    const originLat = input.origin_lat ?? originHub?.lat ?? 20.2961;
+    const originLng = input.origin_lng ?? originHub?.lng ?? 85.8245;
+    const destLat = input.destination_lat ?? destHub?.lat ?? 20.4625;
+    const destLng = input.destination_lng ?? destHub?.lng ?? 85.883;
 
     const matchedDriver =
       (input.driver_id ? this.db.users.find((u) => u.id === input.driver_id) : undefined) ||
@@ -2672,12 +2733,12 @@ export class MediTempStore {
       id: `shp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       organization_id: input.organization_id || this.db.organizations[0]?.id || 'org-ne-pharma-01',
       driver_id: matchedDriver?.id || input.driver_id,
-      driver_phone: input.driver_phone || matchedDriver?.phone || '+91 98640 00000',
-      origin_state: input.origin_state || originHub?.state || 'Assam',
-      origin_district: input.origin_district || originHub?.district || 'Kamrup Metropolitan',
+      driver_phone: input.driver_phone || matchedDriver?.phone || '+91 99380 00000',
+      origin_state: input.origin_state || originHub?.state || 'Odisha',
+      origin_district: input.origin_district || originHub?.district || 'Khordha',
       origin_city: input.origin_city || originHub?.city || input.origin,
-      destination_state: input.destination_state || destHub?.state || 'Meghalaya',
-      destination_district: input.destination_district || destHub?.district || 'East Khasi Hills',
+      destination_state: input.destination_state || destHub?.state || 'Odisha',
+      destination_district: input.destination_district || destHub?.district || 'Cuttack',
       destination_city: input.destination_city || destHub?.city || input.destination,
       origin_lat: originLat,
       origin_lng: originLng,

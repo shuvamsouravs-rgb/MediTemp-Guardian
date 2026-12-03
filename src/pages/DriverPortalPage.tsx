@@ -816,20 +816,20 @@ export const DriverPortalPage: React.FC = () => {
           <DialogHeader>
             <DialogTitle>Contact Organization Cold-Chain Control</DialogTitle>
             <DialogDescription>
-              {org?.name ?? 'Northeast Pharma Cold-Chain Logistics'} · 24×7 Dispatch Desk
+              {org?.name ?? 'Eastern India Pharma Cold-Chain Logistics'} · 24×7 Dispatch Desk
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 text-xs">
             <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-4 space-y-2">
               <p className="text-[var(--mt-text-subtle)]">Emergency Cold-Chain Hotline (IST 24/7)</p>
               <p className="text-lg font-mono font-bold text-[var(--mt-accent-text)]">
-                {org?.emergency_hotline ?? '+91 361 223 4500'}
+                {org?.emergency_hotline ?? '+91 674 223 4500'}
               </p>
-              <p className="text-[var(--mt-text-muted)]">Email: {org?.contact_email ?? 'control@nepharma.in'}</p>
+              <p className="text-[var(--mt-text-muted)]">Email: {org?.contact_email ?? 'control@eastpharma.in'}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <a
-                href={`tel:${(org?.emergency_hotline ?? '+913612234500').replace(/\s+/g, '')}`}
+                href={`tel:${(org?.emergency_hotline ?? '+916742234500').replace(/\s+/g, '')}`}
                 className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-semibold px-4"
               >
                 <Phone className="h-4 w-4" />

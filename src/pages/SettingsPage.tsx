@@ -349,7 +349,7 @@ export const SettingsPage: React.FC = () => {
                 <div>
                   <p className="font-medium text-[var(--mt-text)]">Simulated Regional GPS Route Progression</p>
                   <p className="text-[var(--mt-text-subtle)]">
-                    Advances demo vehicles along East &amp; NE corridors (labeled SIMULATED GPS).
+                    Advances demo vehicles along Eastern India corridors (labeled SIMULATED GPS).
                   </p>
                 </div>
                 <Switch
@@ -586,7 +586,7 @@ export const SettingsPage: React.FC = () => {
           </CardTitle>
           <CardDescription>
             {isAdmin
-              ? 'Manage East & Northeast India drivers and authority accounts, issue one-time setup links, and reset passwords.'
+              ? 'Manage Eastern India drivers and authority accounts, issue one-time setup links, and reset passwords.'
               : 'Organization Admin privileges are required to provision users, reset passwords, or issue one-time setup links.'}
           </CardDescription>
         </CardHeader>

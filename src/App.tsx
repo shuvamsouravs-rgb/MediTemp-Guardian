@@ -60,7 +60,7 @@ function FullMapPage() {
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-bold font-display text-[var(--mt-text)]">
-          Eastern India Live GPS Tracking Map
+          Eastern India Live Logistics &amp; GPS Map
         </h2>
         <p className="text-sm text-[var(--mt-text-muted)]">
           Real-time vehicle positions, regional hubs, and route corridors across Odisha, West Bengal, Bihar &amp; Jharkhand.
@@ -76,7 +76,7 @@ function FullMapPage() {
               : 'bg-[var(--mt-surface-solid)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
           }`}
         >
-          All Eastern India States
+          All Eastern States
         </button>
         {EASTERN_INDIA_STATES.map((st) => (
           <button

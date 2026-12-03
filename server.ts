@@ -1045,7 +1045,7 @@ app.post('/api/users', (req, res) => {
     email,
     role: assignedRole,
     phone: typeof phone === 'string' ? phone : '+91 98640 00000',
-    assigned_state: typeof assigned_state === 'string' ? assigned_state : 'Assam',
+    assigned_state: typeof assigned_state === 'string' ? assigned_state : 'Odisha',
     password: typeof password === 'string' && password.length >= 6 ? password : undefined,
   });
   return res.status(201).json({
@@ -1089,7 +1089,7 @@ app.post('/api/users/:id/setup-token', (req, res) => {
 });
 
 // Free, License-Free Mapping Stack: OpenStreetMap Nominatim Geocoding + OSRM Public Road Routing
-// with built-in East & Northeast India Medical Hub Gazetteer fallback (Zero Paid/Licensed API Keys Required)
+// with built-in Eastern India Medical Hub Gazetteer fallback (Zero Paid/Licensed API Keys Required)
 const geocodeCache = new Map<
   string,
   { formatted_address: string; latitude: number; longitude: number; source: string }
@@ -1208,7 +1208,7 @@ app.post('/api/maps/geocode', async (req, res) => {
       }
     }
   } catch {
-    // Fall back gracefully to local East & Northeast India gazetteer when offline/rate-limited
+    // Fall back gracefully to local Eastern India gazetteer when offline/rate-limited
   }
 
   const localFallback = matchLocalRegionalPlace(normalized);
