@@ -14,10 +14,12 @@ import {
   ShipmentTimelineEvent,
   SystemSettings,
   TemperatureReading,
+  ThemePreference,
   UserRole,
   computeExcursionSummary,
   evaluateTemperatureSafety,
 } from '@/shared/safety';
+import { useTheme } from '@/src/context/ThemeContext';
 
 export interface ClientDeviceRecord extends DeviceRecord {
   has_token_configured?: boolean;
@@ -32,6 +34,8 @@ export interface UserSession {
   assigned_state?: string;
   organization_id?: string;
   has_password?: boolean;
+  must_change_password?: boolean;
+  theme_preference?: ThemePreference;
 }
 
 export interface AuthCatalog {
@@ -95,8 +99,12 @@ interface MediTempContextValue {
   // Auth
   loginWithPassword: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   claimAdminPassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
+  changeOwnPassword: (currentPassword: string | null, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
+  setupWithToken: (token: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
   refreshCatalog: () => Promise<void>;
+  saveThemePreference: (pref: ThemePreference) => Promise<void>;
+  geocodeAddress: (address: string) => Promise<{ formatted_address?: string; latitude: number | null; longitude: number | null } | null>;
   // Offline & Network
   toggleSimulatedOffline: (offline: boolean) => void;
   syncOfflineNow: () => Promise<void>;
@@ -130,6 +138,7 @@ interface MediTempContextValue {
     password?: string;
   }) => Promise<boolean>;
   setUserPassword: (userId: string, password: string) => Promise<boolean>;
+  issueUserSetupToken: (userId: string) => Promise<{ ok: boolean; token?: string; expires_at?: string; email?: string; error?: string }>;
   sendDeviceCommand: (deviceId: string, command: string) => Promise<boolean>;
   rotateDeviceToken: (deviceId: string) => Promise<string | null>;
   updateDevice: (deviceId: string, patch: Partial<DeviceRecord>) => Promise<void>;
@@ -163,6 +172,7 @@ function dedupeById<T extends { id: string }>(items: T[]): T[] {
 }
 
 export function MediTempProvider({ children }: { children: React.ReactNode }) {
+  const { setThemePreference } = useTheme();
   const [authCatalog, setAuthCatalog] = useState<AuthCatalog | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
@@ -451,13 +461,16 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
         }
         setAuthToken(data.token);
         setCurrentUser(data.user);
+        if (data.user?.theme_preference && !localStorage.getItem('meditemp_theme_pref')) {
+          setThemePreference(data.user.theme_preference);
+        }
         await fetchScopedState(data.token);
         return { ok: true };
       } catch {
         return { ok: false, error: 'Network error while signing in' };
       }
     },
-    [fetchScopedState]
+    [fetchScopedState, setThemePreference]
   );
 
   const claimAdminPassword = useCallback(
@@ -482,6 +495,85 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [fetchScopedState, refreshCatalog]
+  );
+
+  const changeOwnPassword = useCallback(
+    async (currentPassword: string | null, newPassword: string) => {
+      try {
+        const data = (await apiCall('/api/auth/change-password', {
+          method: 'POST',
+          body: JSON.stringify({
+            current_password: currentPassword,
+            new_password: newPassword,
+          }),
+        })) as { ok: boolean; user: UserSession };
+        setCurrentUser(data.user);
+        toast.success('Password updated successfully');
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Unable to update password' };
+      }
+    },
+    [apiCall]
+  );
+
+  const setupWithToken = useCallback(
+    async (token: string, newPassword: string) => {
+      try {
+        const res = await fetch('/api/auth/setup-with-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token, new_password: newPassword }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Setup link is invalid or expired' };
+        }
+        setAuthToken(data.token);
+        setCurrentUser(data.user);
+        await refreshCatalog();
+        await fetchScopedState(data.token);
+        toast.success('Account password configured & signed in');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error during account setup' };
+      }
+    },
+    [fetchScopedState, refreshCatalog]
+  );
+
+  const saveThemePreference = useCallback(
+    async (pref: ThemePreference) => {
+      setThemePreference(pref);
+      if (authTokenRef.current) {
+        try {
+          await apiCall('/api/auth/preferences', {
+            method: 'POST',
+            body: JSON.stringify({ theme_preference: pref }),
+          });
+          setCurrentUser((prev) => (prev ? { ...prev, theme_preference: pref } : prev));
+        } catch {
+          // Keep local preference even if offline
+        }
+      }
+    },
+    [apiCall, setThemePreference]
+  );
+
+  const geocodeAddress = useCallback(
+    async (address: string) => {
+      try {
+        const data = (await apiCall('/api/maps/geocode', {
+          method: 'POST',
+          body: JSON.stringify({ address }),
+        })) as { formatted_address?: string; latitude: number | null; longitude: number | null };
+        return data;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Geocoding failed');
+        return null;
+      }
+    },
+    [apiCall]
   );
 
   const logout = useCallback(() => {
@@ -846,7 +938,7 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
           method: 'PUT',
           body: JSON.stringify({ password }),
         });
-        toast.success('Account password updated');
+        toast.success('Initial account password updated (first-login change enforced)');
         await refreshCatalog();
         return true;
       } catch (err) {
@@ -855,6 +947,23 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [apiCall, refreshCatalog]
+  );
+
+  const issueUserSetupToken = useCallback(
+    async (userId: string) => {
+      try {
+        const data = (await apiCall(`/api/users/${userId}/setup-token`, {
+          method: 'POST',
+        })) as { ok: boolean; token: string; expires_at: string; email: string };
+        return data;
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to generate setup link',
+        };
+      }
+    },
+    [apiCall]
   );
 
   const sendDeviceCommand = useCallback(
@@ -927,8 +1036,12 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
         excursionSummary,
         loginWithPassword,
         claimAdminPassword,
+        changeOwnPassword,
+        setupWithToken,
         logout,
         refreshCatalog,
+        saveThemePreference,
+        geocodeAddress,
         toggleSimulatedOffline,
         syncOfflineNow,
         triggerScenario,
@@ -947,6 +1060,7 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
         resolveIssue,
         createUser,
         setUserPassword,
+        issueUserSetupToken,
         sendDeviceCommand,
         rotateDeviceToken,
         updateDevice,

@@ -4,10 +4,10 @@ import {
   AlertTriangle,
   BellRing,
   CheckCircle2,
-  Clock,
   Flag,
   LogOut,
   MapPin,
+  Moon,
   Navigation,
   Phone,
   Play,
@@ -16,11 +16,13 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Sun,
   Truck,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { useMediTemp } from '@/src/context/MediTempContext';
+import { useTheme } from '@/src/context/ThemeContext';
 import { TemperatureGauge } from '@/src/components/TemperatureGauge';
 import { NortheastMap } from '@/src/components/NortheastMap';
 import { Button } from '@/src/components/ui/button';
@@ -55,6 +57,7 @@ export const DriverPortalPage: React.FC = () => {
     offlineQueue,
     nowMs,
     logout,
+    saveThemePreference,
     activateShipment,
     startShipment,
     endShipment,
@@ -64,13 +67,13 @@ export const DriverPortalPage: React.FC = () => {
     toggleSimulatedOffline,
     syncOfflineNow,
   } = useMediTemp();
+  const { resolvedTheme } = useTheme();
 
   const [tab, setTab] = useState<DriverTab>('home');
   const [contactOpen, setContactOpen] = useState(false);
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
   const [showSimDrawer, setShowSimDrawer] = useState(false);
 
-  // Issue form state
   const [issueCategory, setIssueCategory] = useState<DriverIssueReport['category']>('REEFER_FAULT');
   const [issueMessage, setIssueMessage] = useState('');
   const [submittingIssue, setSubmittingIssue] = useState(false);
@@ -79,7 +82,6 @@ export const DriverPortalPage: React.FC = () => {
   const assignedShipments = state?.shipments ?? [];
   const isDemo = state?.settings.operation_mode === 'DEMO';
 
-  // Active unacknowledged critical or warning alert for this driver's shipment
   const unackCritical = useMemo(() => {
     if (!activeShipment) return null;
     return (
@@ -107,10 +109,10 @@ export const DriverPortalPage: React.FC = () => {
     );
   }, [activeAlerts, activeShipment, evaluation.status]);
 
-  // Live 20s repeat countdown
   const repeatCountdownSec = useMemo(() => {
     if (!unackCritical) return null;
-    const intervalSec = unackCritical.repeat_interval_seconds ?? state?.settings.alarm_repeat_interval_seconds ?? 20;
+    const intervalSec =
+      unackCritical.repeat_interval_seconds ?? state?.settings.alarm_repeat_interval_seconds ?? 20;
     const lastMs = unackCritical.last_triggered_at
       ? Date.parse(unackCritical.last_triggered_at)
       : Date.parse(unackCritical.created_at);
@@ -130,29 +132,29 @@ export const DriverPortalPage: React.FC = () => {
     evaluation.status === 'SAFE'
       ? {
           badge: 'GREEN — SAFE',
-          border: 'border-emerald-500/50 bg-emerald-500/10',
-          text: 'text-emerald-300',
-          icon: <ShieldCheck className="h-7 w-7 text-emerald-400 shrink-0" />,
+          border: 'border-emerald-500/45 bg-emerald-50 dark:bg-emerald-500/10',
+          text: 'text-emerald-700 dark:text-emerald-300',
+          icon: <ShieldCheck className="h-7 w-7 text-emerald-600 dark:text-emerald-400 shrink-0" />,
         }
       : evaluation.status === 'WARNING'
       ? {
           badge: 'ORANGE — APPROACHING LIMIT',
-          border: 'border-amber-500/60 bg-amber-500/15',
-          text: 'text-amber-300',
-          icon: <AlertTriangle className="h-7 w-7 text-amber-400 shrink-0" />,
+          border: 'border-amber-500/55 bg-amber-50 dark:bg-amber-500/15',
+          text: 'text-amber-700 dark:text-amber-300',
+          icon: <AlertTriangle className="h-7 w-7 text-amber-600 dark:text-amber-400 shrink-0" />,
         }
       : evaluation.status === 'CRITICAL'
       ? {
           badge: 'RED — CRITICAL EXCURSION',
-          border: 'border-red-500/80 bg-red-950/60 shadow-[0_0_28px_rgba(239,68,68,0.28)]',
-          text: 'text-red-200',
-          icon: <AlertOctagon className="h-7 w-7 text-red-400 shrink-0" />,
+          border: 'border-red-500/80 bg-red-50 dark:bg-red-950/60 shadow-[0_0_24px_rgba(239,68,68,0.22)]',
+          text: 'text-red-700 dark:text-red-200',
+          icon: <AlertOctagon className="h-7 w-7 text-red-600 dark:text-red-400 shrink-0" />,
         }
       : {
           badge: 'GRAY — SENSOR UNAVAILABLE',
-          border: 'border-slate-500/50 bg-slate-800/40',
-          text: 'text-slate-300',
-          icon: <WifiOff className="h-7 w-7 text-slate-400 shrink-0" />,
+          border: 'border-slate-400/50 bg-slate-100 dark:bg-slate-800/40',
+          text: 'text-slate-700 dark:text-slate-300',
+          icon: <WifiOff className="h-7 w-7 text-slate-500 dark:text-slate-400 shrink-0" />,
         };
 
   const shipmentGpsTrail = useMemo(() => {
@@ -179,26 +181,25 @@ export const DriverPortalPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#060D1A] text-slate-100 pb-24 lg:pb-8">
-      {/* Compact Sticky Driver Header (<= 60px to preserve mobile viewport) */}
-      <header className="sticky top-0 z-30 h-14 border-b border-[#1E3356] bg-[#081224]/95 backdrop-blur-md px-4 flex items-center justify-between gap-3">
+    <div className="min-h-screen cold-chain-lattice text-[var(--mt-text)] pb-24 lg:pb-8">
+      {/* Compact Sticky Driver Header */}
+      <header className="sticky top-0 z-30 h-14 border-b border-[var(--mt-border)] bg-[var(--mt-surface-solid)]/90 backdrop-blur-md px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-8 w-8 rounded-lg bg-teal-500/20 border border-teal-400/40 flex items-center justify-center text-teal-300 shrink-0">
+          <div className="h-8 w-8 rounded-lg bg-[var(--mt-accent-soft)] border border-[var(--mt-border-strong)] flex items-center justify-center text-[var(--mt-accent-text)] shrink-0">
             <Truck className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-bold font-display text-white truncate">
+            <p className="text-sm font-bold font-display text-[var(--mt-text)] truncate">
               MediTemp Driver Portal
             </p>
-            <p className="text-[11px] text-slate-400 truncate">
+            <p className="text-[11px] text-[var(--mt-text-subtle)] truncate">
               {currentUser?.name} · {activeShipment?.shipment_code ?? 'No Shipment'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Desktop tabs */}
-          <nav className="hidden lg:flex items-center gap-1 mr-2" aria-label="Driver Navigation">
+          <nav className="hidden lg:flex items-center gap-1 mr-1" aria-label="Driver Navigation">
             {(
               [
                 { id: 'home', label: 'Monitor' },
@@ -211,14 +212,28 @@ export const DriverPortalPage: React.FC = () => {
                 onClick={() => setTab(item.id)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
                   tab === item.id
-                    ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
-                    : 'text-slate-300 hover:bg-[#0E1C36]'
+                    ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
+                    : 'text-[var(--mt-text-muted)] hover:bg-[var(--mt-surface-hover)] hover:text-[var(--mt-text)]'
                 }`}
               >
                 {item.label}
               </button>
             ))}
           </nav>
+
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void saveThemePreference(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            aria-label="Toggle Light and Dark Theme"
+            title={resolvedTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {resolvedTheme === 'dark' ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4 text-sky-600" />
+            )}
+          </Button>
 
           <Button size="sm" variant="ghost" onClick={logout} title="Sign Out">
             <LogOut className="h-4 w-4" />
@@ -230,17 +245,17 @@ export const DriverPortalPage: React.FC = () => {
       <main className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
         {/* Offline / Weak Network Connectivity Banner */}
         {(!isOnline || offlineQueue.length > 0) && (
-          <div className="rounded-xl border border-amber-500/50 bg-amber-950/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="rounded-xl border border-amber-500/50 bg-amber-50 dark:bg-amber-950/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2.5">
-              <WifiOff className="h-5 w-5 text-amber-400 shrink-0" />
+              <WifiOff className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
               <div>
-                <p className="font-semibold text-amber-200">
+                <p className="font-semibold text-amber-900 dark:text-amber-200">
                   {!isOnline
                     ? 'Weak / Disconnected Internet — Local Cold-Chain Protection Active'
                     : 'Connectivity Restored — Syncing Queued Records'}
                 </p>
-                <p className="text-amber-200/80">
-                  Local 20s buzzer & temperature safety monitoring continue normally. Queued events:{' '}
+                <p className="text-amber-800/85 dark:text-amber-200/80">
+                  Local 20s buzzer &amp; temperature safety monitoring continue normally. Queued events:{' '}
                   <span className="font-mono font-bold">{offlineQueue.length}</span>
                 </p>
               </div>
@@ -254,17 +269,17 @@ export const DriverPortalPage: React.FC = () => {
           </div>
         )}
 
-        {/* FULL-WIDTH CRITICAL TEMPERATURE EXCURSION BANNER (Requires Driver Acknowledgment) */}
+        {/* FULL-WIDTH CRITICAL TEMPERATURE EXCURSION BANNER */}
         {(evaluation.status === 'CRITICAL' || unackCritical) && (
           <div
             role="alert"
-            className="rounded-2xl border-2 border-red-500 bg-red-950/90 p-4 sm:p-5 space-y-4 shadow-[0_0_36px_rgba(239,68,68,0.4)]"
+            className="rounded-2xl border-2 border-red-500 bg-red-600 dark:bg-red-950/90 text-white p-4 sm:p-5 space-y-4 shadow-[0_0_36px_rgba(239,68,68,0.38)]"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-start gap-3.5">
-                <ShieldAlert className="h-9 w-9 text-red-400 shrink-0 mt-0.5" />
+                <ShieldAlert className="h-9 w-9 text-red-100 shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <p className="text-xs font-mono font-bold text-red-300">
+                  <p className="text-xs font-mono font-bold text-red-100">
                     CRITICAL TEMPERATURE EXCURSION · {activeShipment?.shipment_code}
                   </p>
                   <h1 className="text-xl sm:text-2xl font-extrabold font-display text-white">
@@ -272,7 +287,7 @@ export const DriverPortalPage: React.FC = () => {
                       ? `Cargo at ${activeDevice.current_temperature.toFixed(1)} °C`
                       : 'Critical Cargo Threshold Breach'}
                   </h1>
-                  <p className="text-xs sm:text-sm text-red-100">
+                  <p className="text-xs sm:text-sm text-red-50">
                     Required Safe Range:{' '}
                     <span className="font-mono font-bold">
                       {activeMedicine
@@ -295,25 +310,25 @@ export const DriverPortalPage: React.FC = () => {
                   <Button
                     size="lg"
                     variant="destructive"
-                    className="min-h-[56px] px-6 text-base font-bold bg-red-600 hover:bg-red-500 border-2 border-red-300 shadow-lg cursor-pointer"
+                    className="min-h-[56px] px-6 text-base font-bold bg-white text-red-700 hover:bg-red-50 dark:bg-red-600 dark:text-white dark:hover:bg-red-500 border-2 border-white/80 shadow-lg cursor-pointer"
                     onClick={() => acknowledgeAlert(unackCritical.id)}
                   >
                     <BellRing className="h-5 w-5" />
                     ACKNOWLEDGE ALARM
                   </Button>
-                  <p className="text-[11px] font-mono text-red-200 text-center sm:text-right">
+                  <p className="text-[11px] font-mono text-red-100 text-center sm:text-right">
                     20s Repeating Buzzer Active · Repeat #{unackCritical.repeat_count ?? 1} · Next beep in{' '}
                     {repeatCountdownSec ?? 20}s
                   </p>
                 </div>
               ) : (
                 ackedOngoingCritical && (
-                  <div className="rounded-xl bg-red-900/60 border border-red-400/50 px-4 py-2.5 text-xs text-red-100 shrink-0">
+                  <div className="rounded-xl bg-black/25 border border-white/30 px-4 py-2.5 text-xs text-white shrink-0">
                     <p className="font-semibold flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4 text-emerald-300" />
                       Alarm Acknowledged at {formatISTTime(ackedOngoingCritical.acknowledged_at)}
                     </p>
-                    <p className="text-red-200/90 mt-0.5">
+                    <p className="text-red-100 mt-0.5">
                       Buzzer silenced — cargo still outside safe limits!
                     </p>
                   </div>
@@ -321,24 +336,24 @@ export const DriverPortalPage: React.FC = () => {
               )}
             </div>
 
-            <div className="rounded-xl bg-black/35 border border-red-400/30 p-3 text-xs sm:text-sm text-red-100">
-              <strong className="text-white">Immediate Driver Action:</strong> Pull over safely where road width allows, inspect cargo reefer compressor & door seals, and follow organization cold-chain emergency SOP.
+            <div className="rounded-xl bg-black/25 border border-white/25 p-3 text-xs sm:text-sm text-red-50">
+              <strong className="text-white">Immediate Driver Action:</strong> Pull over safely where road width allows, inspect cargo reefer compressor &amp; door seals, and follow organization cold-chain emergency SOP.
             </div>
           </div>
         )}
 
-        {/* Assigned Shipment Selector (if driver has >1 assigned shipment) */}
+        {/* Assigned Shipment Selector */}
         {assignedShipments.length > 1 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-slate-400 mr-1">Assigned Shipments:</span>
+            <span className="text-xs text-[var(--mt-text-muted)] mr-1">Assigned Shipments:</span>
             {assignedShipments.map((s) => (
               <button
                 key={s.id}
                 onClick={() => activateShipment(s.id)}
                 className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
                   activeShipment?.id === s.id
-                    ? 'bg-teal-500/20 text-teal-200 border border-teal-400/50'
-                    : 'bg-[#0B162B] text-slate-300 border border-[#1E3356] hover:text-white'
+                    ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
+                    : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
                 }`}
               >
                 {s.shipment_code} ({s.status})
@@ -349,13 +364,12 @@ export const DriverPortalPage: React.FC = () => {
 
         {tab === 'home' && (
           <div className="space-y-5">
-            {/* Primary Focal Anchor: Large Temperature Readout + Status */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              <Card className="lg:col-span-6 bg-gradient-to-b from-[#0D1C38] to-[#0B162B] flex flex-col justify-between">
+              <Card className="lg:col-span-6 flex flex-col justify-between">
                 <CardHeader className="pb-1">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-mono text-cyan-400">
+                      <p className="text-xs font-mono text-[var(--mt-accent-text)]">
                         {isDemo ? 'SIMULATED DATA' : 'LIVE ESP32 PROBE'} · {activeDevice?.id ?? 'MTG-ESP32'}
                       </p>
                       <CardTitle className="text-lg mt-0.5">Cargo Compartment Temperature</CardTitle>
@@ -379,99 +393,100 @@ export const DriverPortalPage: React.FC = () => {
                       <p className={`text-sm font-bold font-display ${statusVisual.text}`}>
                         {statusVisual.badge}
                       </p>
-                      <p className="text-xs text-slate-200 mt-0.5">{evaluation.driverAction}</p>
+                      <p className="text-xs text-[var(--mt-text)] mt-0.5">{evaluation.driverAction}</p>
                     </div>
                   </div>
                 </CardContent>
               </Card>
 
-              {/* Right Column: Assigned Shipment, Medicine Limits, GPS & Connectivity */}
               <div className="lg:col-span-6 flex flex-col gap-4">
-                {/* Medicine & Required Range */}
                 <Card>
                   <CardHeader className="pb-2">
-                    <CardDescription className="font-mono text-xs text-teal-400">
-                      ASSIGNED MEDICINE & LIMITS
+                    <CardDescription className="font-mono text-xs text-[var(--mt-accent-text)]">
+                      ASSIGNED MEDICINE &amp; LIMITS
                     </CardDescription>
                     <CardTitle className="text-base">{activeMedicine?.medicine_name ?? 'Cold-Chain Medicine'}</CardTitle>
                   </CardHeader>
                   <CardContent className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
-                      <p className="text-slate-400">Required Safe Range</p>
-                      <p className="font-mono text-base font-bold text-emerald-300 mt-0.5 tabular-nums">
+                    <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                      <p className="text-[var(--mt-text-subtle)]">Required Safe Range</p>
+                      <p className="font-mono text-base font-bold text-emerald-600 dark:text-emerald-300 mt-0.5 tabular-nums">
                         {activeMedicine
                           ? `${activeMedicine.min_temperature.toFixed(1)}°C – ${activeMedicine.max_temperature.toFixed(1)}°C`
                           : '2.0°C – 8.0°C'}
                       </p>
                     </div>
-                    <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
-                      <p className="text-slate-400">Warning Thresholds</p>
-                      <p className="font-mono text-base font-bold text-amber-300 mt-0.5 tabular-nums">
+                    <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                      <p className="text-[var(--mt-text-subtle)]">Warning Thresholds</p>
+                      <p className="font-mono text-base font-bold text-amber-600 dark:text-amber-300 mt-0.5 tabular-nums">
                         ≤{evaluation.lowWarningThreshold.toFixed(1)}° / ≥{evaluation.highWarningThreshold.toFixed(1)}°
                       </p>
                     </div>
                   </CardContent>
                 </Card>
 
-                {/* Shipment & Route Summary */}
                 <Card className="flex-1">
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between gap-2">
                       <CardTitle className="text-base">
                         {activeShipment?.shipment_code ?? 'Unassigned'} · {activeShipment?.vehicle_id ?? '—'}
                       </CardTitle>
-                      <span className="text-xs font-mono font-semibold text-cyan-300">
+                      <span className="text-xs font-mono font-semibold text-[var(--mt-accent-text)]">
                         {activeShipment?.status ?? 'Idle'}
                       </span>
                     </div>
                     <CardDescription>
-                      Driver: {currentUser?.name} · {activeShipment?.route_corridor ?? 'Northeast Corridor'}
+                      Driver: {currentUser?.name} · {activeShipment?.route_corridor ?? 'Regional Corridor'}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3 text-xs">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
-                        <p className="text-slate-400">Pickup Location</p>
-                        <p className="font-medium text-white mt-0.5">{activeShipment?.origin ?? '—'}</p>
-                        <p className="text-[11px] text-slate-400">
+                      <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                        <p className="text-[var(--mt-text-subtle)]">Pickup Location</p>
+                        <p className="font-medium text-[var(--mt-text)] mt-0.5">{activeShipment?.origin ?? '—'}</p>
+                        <p className="text-[11px] text-[var(--mt-text-subtle)]">
                           {activeShipment?.origin_district}, {activeShipment?.origin_state}
                         </p>
                       </div>
-                      <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
-                        <p className="text-slate-400">Delivery Location</p>
-                        <p className="font-medium text-white mt-0.5">{activeShipment?.destination ?? '—'}</p>
-                        <p className="text-[11px] text-slate-400">
+                      <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                        <p className="text-[var(--mt-text-subtle)]">Delivery Location</p>
+                        <p className="font-medium text-[var(--mt-text)] mt-0.5">{activeShipment?.destination ?? '—'}</p>
+                        <p className="text-[11px] text-[var(--mt-text-subtle)]">
                           {activeShipment?.destination_district}, {activeShipment?.destination_state}
                         </p>
                       </div>
                     </div>
 
-                    {/* Shipment Progress */}
                     <div>
                       <div className="flex justify-between mb-1">
-                        <span className="text-slate-400">Route Progress ({activeShipment?.terrain_type ?? 'Hill Route'})</span>
-                        <span className="font-mono font-semibold text-cyan-300 tabular-nums">
+                        <span className="text-[var(--mt-text-subtle)]">
+                          Route Progress ({activeShipment?.terrain_type ?? 'Hill Route'})
+                        </span>
+                        <span className="font-mono font-semibold text-[var(--mt-accent-text)] tabular-nums">
                           {activeShipment?.progress_percent ?? 0}%
                         </span>
                       </div>
-                      <div className="h-2.5 rounded-full bg-[#071021] border border-[#1E3356] overflow-hidden">
+                      <div className="h-2.5 rounded-full bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] overflow-hidden">
                         <div
-                          className="h-full bg-gradient-to-r from-teal-500 to-cyan-400 transition-all"
+                          className="h-full bg-gradient-to-r from-sky-500 to-cyan-400 dark:from-violet-600 dark:to-purple-400 transition-all"
                           style={{ width: `${activeShipment?.progress_percent ?? 0}%` }}
                         />
                       </div>
                     </div>
 
-                    {/* Separate GPS Status vs Internet Status */}
                     <div className="grid grid-cols-2 gap-2.5 pt-1">
-                      <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
-                        <div className="flex items-center gap-1.5 text-slate-400">
-                          <Navigation className="h-3.5 w-3.5 text-cyan-400" />
+                      <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                        <div className="flex items-center gap-1.5 text-[var(--mt-text-subtle)]">
+                          <Navigation className="h-3.5 w-3.5 text-[var(--mt-accent-text)]" />
                           <span>GPS Status</span>
                         </div>
                         <p
                           className={`font-semibold mt-1 ${
-                            gpsUnavailable ? 'text-red-300' : gpsStale ? 'text-amber-300' : 'text-emerald-300'
+                            gpsUnavailable
+                              ? 'text-red-600 dark:text-red-300'
+                              : gpsStale
+                              ? 'text-amber-600 dark:text-amber-300'
+                              : 'text-emerald-600 dark:text-emerald-300'
                           }`}
                         >
                           {gpsUnavailable
@@ -482,28 +497,32 @@ export const DriverPortalPage: React.FC = () => {
                             ? 'Active (SIMULATED GPS)'
                             : 'Live Satellite Fix'}
                         </p>
-                        <p className="text-[10px] font-mono text-slate-400 mt-0.5 truncate">
+                        <p className="text-[10px] font-mono text-[var(--mt-text-subtle)] mt-0.5 truncate">
                           {gps ? `${gps.latitude.toFixed(4)}, ${gps.longitude.toFixed(4)}` : 'No coordinates'}
                         </p>
                       </div>
 
-                      <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
-                        <div className="flex items-center gap-1.5 text-slate-400">
+                      <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                        <div className="flex items-center gap-1.5 text-[var(--mt-text-subtle)]">
                           {isOnline && wsConnected ? (
-                            <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+                            <Wifi className="h-3.5 w-3.5 text-emerald-500" />
                           ) : (
-                            <WifiOff className="h-3.5 w-3.5 text-amber-400" />
+                            <WifiOff className="h-3.5 w-3.5 text-amber-500" />
                           )}
                           <span>Internet Link</span>
                         </div>
                         <p
                           className={`font-semibold mt-1 ${
-                            !isOnline ? 'text-red-300' : wsConnected ? 'text-emerald-300' : 'text-amber-300'
+                            !isOnline
+                              ? 'text-red-600 dark:text-red-300'
+                              : wsConnected
+                              ? 'text-emerald-600 dark:text-emerald-300'
+                              : 'text-amber-600 dark:text-amber-300'
                           }`}
                         >
                           {!isOnline ? 'Offline (Queuing)' : wsConnected ? 'Connected (Live)' : 'Delayed / Reconnecting'}
                         </p>
-                        <p className="text-[10px] font-mono text-slate-400 mt-0.5 truncate">
+                        <p className="text-[10px] font-mono text-[var(--mt-text-subtle)] mt-0.5 truncate">
                           Last sync: {formatISTTime(activeDevice?.last_seen)}
                         </p>
                       </div>
@@ -513,7 +532,7 @@ export const DriverPortalPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Clear Driver Action Buttons (Mobile-first >= 48px height) */}
+            {/* Clear Driver Action Buttons */}
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Driver Actions</CardTitle>
@@ -549,8 +568,8 @@ export const DriverPortalPage: React.FC = () => {
                   className="min-h-[50px] justify-start"
                   onClick={() => setTab('route')}
                 >
-                  <MapPin className="h-4 w-4 text-cyan-400" />
-                  View Route & GPS
+                  <MapPin className="h-4 w-4 text-[var(--mt-accent-text)]" />
+                  View Route &amp; GPS
                 </Button>
 
                 <Button
@@ -559,7 +578,7 @@ export const DriverPortalPage: React.FC = () => {
                   className="min-h-[50px] justify-start"
                   onClick={() => setContactOpen(true)}
                 >
-                  <Phone className="h-4 w-4 text-teal-400" />
+                  <Phone className="h-4 w-4 text-teal-600 dark:text-teal-400" />
                   Contact Authority
                 </Button>
 
@@ -569,7 +588,7 @@ export const DriverPortalPage: React.FC = () => {
                   className="min-h-[50px] justify-start"
                   onClick={() => setTab('issue')}
                 >
-                  <Flag className="h-4 w-4 text-amber-400" />
+                  <Flag className="h-4 w-4 text-amber-500 dark:text-amber-400" />
                   Report Issue
                 </Button>
 
@@ -587,13 +606,13 @@ export const DriverPortalPage: React.FC = () => {
               </CardContent>
             </Card>
 
-            {/* Optional Hackathon Demo & Weak-Network Field Tester */}
-            <Card className="border-amber-500/25 bg-[#091428]">
+            {/* Optional Demo & Weak-Network Field Tester */}
+            <Card className="border-amber-500/35">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-sm flex items-center gap-2 text-amber-300">
+                  <CardTitle className="text-sm flex items-center gap-2 text-amber-700 dark:text-amber-300">
                     <SlidersHorizontal className="h-4 w-4" />
-                    Demo & Field Connectivity Simulator
+                    Demo &amp; Field Connectivity Simulator
                   </CardTitle>
                   <Button size="sm" variant="ghost" onClick={() => setShowSimDrawer((v) => !v)}>
                     {showSimDrawer ? 'Hide Controls' : 'Open Test Controls'}
@@ -640,10 +659,10 @@ export const DriverPortalPage: React.FC = () => {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold font-display text-white">
+                <h2 className="text-lg font-bold font-display text-[var(--mt-text)]">
                   Route Map — {activeShipment.shipment_code}
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[var(--mt-text-muted)]">
                   {activeShipment.route_corridor} · {activeShipment.terrain_type} ({activeShipment.estimated_distance_km ?? 100} km)
                 </p>
               </div>
@@ -670,31 +689,31 @@ export const DriverPortalPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <Card className="p-3.5">
-                <p className="text-slate-400">Last Known GPS Coordinates</p>
-                <p className="font-mono font-semibold text-white mt-1">
+                <p className="text-[var(--mt-text-subtle)]">Last Known GPS Coordinates</p>
+                <p className="font-mono font-semibold text-[var(--mt-text)] mt-1">
                   {gps ? `${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}` : 'No GPS Coordinates'}
                 </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-[var(--mt-text-subtle)] mt-0.5">
                   {gpsUnavailable
                     ? 'GPS unavailable — displaying last known fix'
                     : `Accuracy ±${gps?.accuracy_m ?? 10}m · ${gps?.speed_kmh ?? 0} km/h`}
                 </p>
               </Card>
               <Card className="p-3.5">
-                <p className="text-slate-400">Last GPS Timestamp</p>
-                <p className="font-mono font-semibold text-cyan-300 mt-1">
+                <p className="text-[var(--mt-text-subtle)]">Last GPS Timestamp</p>
+                <p className="font-mono font-semibold text-[var(--mt-accent-text)] mt-1">
                   {formatISTDateTime(gps?.recorded_at)}
                 </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-[var(--mt-text-subtle)] mt-0.5">
                   {gps?.is_simulated ? 'SIMULATED GPS MODE' : 'Hardware UART GPS'}
                 </p>
               </Card>
               <Card className="p-3.5">
-                <p className="text-slate-400">Estimated Delivery</p>
-                <p className="font-mono font-semibold text-white mt-1">
+                <p className="text-[var(--mt-text-subtle)]">Estimated Delivery</p>
+                <p className="font-mono font-semibold text-[var(--mt-text)] mt-1">
                   {formatISTDateTime(activeShipment.estimated_delivery)}
                 </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-[var(--mt-text-subtle)] mt-0.5">
                   Progress: {activeShipment.progress_percent ?? 0}%
                 </p>
               </Card>
@@ -713,7 +732,7 @@ export const DriverPortalPage: React.FC = () => {
             <CardContent>
               <form onSubmit={handleIssueSubmit} className="space-y-4 text-xs">
                 <div>
-                  <label className="text-slate-300 block mb-1.5">Issue Category</label>
+                  <label className="text-[var(--mt-text)] font-medium block mb-1.5">Issue Category</label>
                   <Select
                     value={issueCategory}
                     onValueChange={(v) => setIssueCategory(v as DriverIssueReport['category'])}
@@ -732,7 +751,7 @@ export const DriverPortalPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="text-slate-300 block mb-1.5">Situation Details</label>
+                  <label className="text-[var(--mt-text)] font-medium block mb-1.5">Situation Details</label>
                   <Textarea
                     rows={4}
                     placeholder="Describe location, cargo status, and assistance needed..."
@@ -757,15 +776,15 @@ export const DriverPortalPage: React.FC = () => {
         )}
       </main>
 
-      {/* Mobile Bottom Tab Navigation (<= 15% viewport height) */}
+      {/* Mobile Bottom Tab Navigation */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[#081224]/95 backdrop-blur-md border-t border-[#1E3356] grid grid-cols-3 items-center px-2"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[var(--mt-surface-solid)]/95 backdrop-blur-md border-t border-[var(--mt-border)] grid grid-cols-3 items-center px-2"
         aria-label="Driver Mobile Tabs"
       >
         <button
           onClick={() => setTab('home')}
           className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium cursor-pointer ${
-            tab === 'home' ? 'text-teal-300' : 'text-slate-400'
+            tab === 'home' ? 'text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
           }`}
         >
           <ShieldCheck className="h-5 w-5" />
@@ -774,16 +793,16 @@ export const DriverPortalPage: React.FC = () => {
         <button
           onClick={() => setTab('route')}
           className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium cursor-pointer ${
-            tab === 'route' ? 'text-teal-300' : 'text-slate-400'
+            tab === 'route' ? 'text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
           }`}
         >
           <MapPin className="h-5 w-5" />
-          <span>Route & GPS</span>
+          <span>Route &amp; GPS</span>
         </button>
         <button
           onClick={() => setTab('issue')}
           className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium cursor-pointer ${
-            tab === 'issue' ? 'text-teal-300' : 'text-slate-400'
+            tab === 'issue' ? 'text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
           }`}
         >
           <Flag className="h-5 w-5" />
@@ -801,12 +820,12 @@ export const DriverPortalPage: React.FC = () => {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 text-xs">
-            <div className="rounded-xl bg-[#071021] border border-[#1E3356] p-4 space-y-2">
-              <p className="text-slate-400">Emergency Cold-Chain Hotline (IST 24/7)</p>
-              <p className="text-lg font-mono font-bold text-cyan-300">
+            <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-4 space-y-2">
+              <p className="text-[var(--mt-text-subtle)]">Emergency Cold-Chain Hotline (IST 24/7)</p>
+              <p className="text-lg font-mono font-bold text-[var(--mt-accent-text)]">
                 {org?.emergency_hotline ?? '+91 361 223 4500'}
               </p>
-              <p className="text-slate-400">Email: {org?.contact_email ?? 'control@nepharma.in'}</p>
+              <p className="text-[var(--mt-text-muted)]">Email: {org?.contact_email ?? 'control@nepharma.in'}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <a
@@ -834,7 +853,7 @@ export const DriverPortalPage: React.FC = () => {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 text-xs">
-            <p className="text-slate-300">
+            <p className="text-[var(--mt-text-muted)]">
               Cold-chain excursion history and GPS travel logs will be sealed for Organization QA review.
             </p>
             <div className="flex justify-end gap-2">

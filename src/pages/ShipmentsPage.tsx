@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
   Eye,
   MapPin,
   Navigation,
   Play,
   Plus,
+  Search,
   Square,
   Truck,
 } from 'lucide-react';
@@ -16,6 +18,8 @@ import {
   NortheastState,
   TerrainType,
   formatISTDateTime,
+  formatIndianMobile,
+  isValidIndianMobile,
 } from '@/shared/northeast';
 import { ShipmentDetailModal } from '@/src/components/ShipmentDetailModal';
 import { Button } from '@/src/components/ui/button';
@@ -40,11 +44,14 @@ export const ShipmentsPage: React.FC = () => {
     activateShipment,
     startShipment,
     endShipment,
+    geocodeAddress,
   } = useMediTemp();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [detailShipment, setDetailShipment] = useState<ShipmentRecord | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [geocodingOrigin, setGeocodingOrigin] = useState(false);
+  const [geocodingDest, setGeocodingDest] = useState(false);
 
   const drivers = useMemo(
     () => (state?.users ?? []).filter((u) => u.role === 'driver'),
@@ -57,20 +64,24 @@ export const ShipmentsPage: React.FC = () => {
   const [deviceId, setDeviceId] = useState(state?.devices[0]?.id ?? 'MTG-ESP32-001');
   const [selectedDriverId, setSelectedDriverId] = useState<string>('');
   const [driverName, setDriverName] = useState('');
-  const [driverPhone, setDriverPhone] = useState('+91 98640 00000');
-  const [vehicleId, setVehicleId] = useState('AS-01-RC-4421');
-  const [originHubId, setOriginHubId] = useState<string>('hub-ghy');
-  const [destHubId, setDestHubId] = useState<string>('hub-shl');
-  const [origin, setOrigin] = useState('Guwahati Central Cold Hub');
-  const [originState, setOriginState] = useState<NortheastState>('Assam');
-  const [originDistrict, setOriginDistrict] = useState('Kamrup Metropolitan');
-  const [originCity, setOriginCity] = useState('Guwahati');
-  const [destination, setDestination] = useState('Shillong NEIGRIHMS Cold Store');
-  const [destinationState, setDestinationState] = useState<NortheastState>('Meghalaya');
-  const [destinationDistrict, setDestinationDistrict] = useState('East Khasi Hills');
-  const [destinationCity, setDestinationCity] = useState('Shillong');
-  const [terrainType, setTerrainType] = useState<TerrainType>('Mountainous');
-  const [routeCorridor, setRouteCorridor] = useState('NH-6 Mountain Corridor');
+  const [driverPhone, setDriverPhone] = useState('+91 99380 64555');
+  const [vehicleId, setVehicleId] = useState('OD-02-MC-1108');
+  const [originHubId, setOriginHubId] = useState<string>('hub-bbi');
+  const [destHubId, setDestHubId] = useState<string>('hub-ctc');
+  const [origin, setOrigin] = useState('Bhubaneswar AIIMS Odisha Hub');
+  const [originState, setOriginState] = useState<NortheastState>('Odisha');
+  const [originDistrict, setOriginDistrict] = useState('Khordha');
+  const [originCity, setOriginCity] = useState('Bhubaneswar');
+  const [originLat, setOriginLat] = useState<number | undefined>(20.2961);
+  const [originLng, setOriginLng] = useState<number | undefined>(85.8245);
+  const [destination, setDestination] = useState('Cuttack SCB Medical Cold Store');
+  const [destinationState, setDestinationState] = useState<NortheastState>('Odisha');
+  const [destinationDistrict, setDestinationDistrict] = useState('Cuttack');
+  const [destinationCity, setDestinationCity] = useState('Cuttack');
+  const [destinationLat, setDestinationLat] = useState<number | undefined>(20.4625);
+  const [destinationLng, setDestinationLng] = useState<number | undefined>(85.883);
+  const [terrainType, setTerrainType] = useState<TerrainType>('Valley / Highway');
+  const [routeCorridor, setRouteCorridor] = useState('NH-16 Bhubaneswar–Cuttack Medical Corridor');
   const [unitsCount, setUnitsCount] = useState('2500');
   const [startImmediately, setStartImmediately] = useState(true);
 
@@ -82,6 +93,8 @@ export const ShipmentsPage: React.FC = () => {
       setOriginState(hub.state);
       setOriginDistrict(hub.district);
       setOriginCity(hub.city);
+      setOriginLat(hub.lat);
+      setOriginLng(hub.lng);
       setRouteCorridor(`${hub.city} → ${destinationCity || 'Destination'} Corridor`);
     }
   };
@@ -94,6 +107,8 @@ export const ShipmentsPage: React.FC = () => {
       setDestinationState(hub.state);
       setDestinationDistrict(hub.district);
       setDestinationCity(hub.city);
+      setDestinationLat(hub.lat);
+      setDestinationLng(hub.lng);
       setRouteCorridor(`${originCity || 'Origin'} → ${hub.city} Corridor`);
     }
   };
@@ -107,6 +122,32 @@ export const ShipmentsPage: React.FC = () => {
     }
   };
 
+  const handleGeocodeOrigin = async () => {
+    setGeocodingOrigin(true);
+    const result = await geocodeAddress(`${origin}, ${originDistrict}, ${originState}, India`);
+    setGeocodingOrigin(false);
+    if (result?.latitude && result?.longitude) {
+      setOriginLat(result.latitude);
+      setOriginLng(result.longitude);
+      toast.success(`Resolved origin coordinates (${result.latitude.toFixed(4)}, ${result.longitude.toFixed(4)})`);
+    } else {
+      toast.info('Google Geocoding API key not configured or address unresolved — using regional hub coordinates.');
+    }
+  };
+
+  const handleGeocodeDest = async () => {
+    setGeocodingDest(true);
+    const result = await geocodeAddress(`${destination}, ${destinationDistrict}, ${destinationState}, India`);
+    setGeocodingDest(false);
+    if (result?.latitude && result?.longitude) {
+      setDestinationLat(result.latitude);
+      setDestinationLng(result.longitude);
+      toast.success(`Resolved destination coordinates (${result.latitude.toFixed(4)}, ${result.longitude.toFixed(4)})`);
+    } else {
+      toast.info('Google Geocoding API key not configured or address unresolved — using regional hub coordinates.');
+    }
+  };
+
   const shipments = useMemo(() => {
     if (!state) return [];
     if (statusFilter === 'ALL') return state.shipments;
@@ -115,6 +156,10 @@ export const ShipmentsPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isValidIndianMobile(driverPhone)) {
+      toast.error('Please enter a valid 10-digit Indian mobile number (+91 XXXXX XXXXX).');
+      return;
+    }
     const oHub = NORTHEAST_HUBS.find((h) => h.id === originHubId);
     const dHub = NORTHEAST_HUBS.find((h) => h.id === destHubId);
     const ok = await createShipment({
@@ -123,7 +168,7 @@ export const ShipmentsPage: React.FC = () => {
       device_id: deviceId || state?.devices[0]?.id || 'MTG-ESP32-001',
       driver_id: selectedDriverId || undefined,
       driver_name: driverName,
-      driver_phone: driverPhone,
+      driver_phone: formatIndianMobile(driverPhone),
       vehicle_id: vehicleId,
       origin,
       destination,
@@ -133,10 +178,10 @@ export const ShipmentsPage: React.FC = () => {
       destination_state: destinationState,
       destination_district: destinationDistrict,
       destination_city: destinationCity,
-      origin_lat: oHub?.lat,
-      origin_lng: oHub?.lng,
-      destination_lat: dHub?.lat,
-      destination_lng: dHub?.lng,
+      origin_lat: originLat ?? oHub?.lat,
+      origin_lng: originLng ?? oHub?.lng,
+      destination_lat: destinationLat ?? dHub?.lat,
+      destination_lng: destinationLng ?? dHub?.lng,
       route_corridor: routeCorridor,
       terrain_type: terrainType,
       units_count: Number(unitsCount) || 1500,
@@ -156,8 +201,10 @@ export const ShipmentsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold font-display text-white">Northeast India Shipment Management</h2>
-          <p className="text-sm text-slate-400">
+          <h2 className="text-xl font-bold font-display text-[var(--mt-text)]">
+            East &amp; Northeast India Shipment Management
+          </h2>
+          <p className="text-sm text-[var(--mt-text-muted)]">
             Assign cold-chain medicine profiles, regional corridors across 12 East &amp; NE states, and inspect GPS &amp; thermal logs.
           </p>
         </div>
@@ -169,7 +216,7 @@ export const ShipmentsPage: React.FC = () => {
             if (drivers[0]) {
               setSelectedDriverId(drivers[0].id);
               setDriverName(drivers[0].name);
-              setDriverPhone(drivers[0].phone ?? '+91 98640 00000');
+              setDriverPhone(drivers[0].phone ?? '+91 99380 64555');
             }
             setCreateOpen(true);
           }}
@@ -187,8 +234,8 @@ export const ShipmentsPage: React.FC = () => {
             onClick={() => setStatusFilter(st)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               statusFilter === st
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'bg-[#0B162B] text-slate-400 border border-[#1E3356] hover:text-slate-200'
+                ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
+                : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
             }`}
           >
             {st === 'ALL' ? 'All Shipments' : st}
@@ -206,19 +253,19 @@ export const ShipmentsPage: React.FC = () => {
 
           const statusTextColor =
             shp.status === 'Alert'
-              ? 'text-red-400'
+              ? 'text-red-600 dark:text-red-400'
               : shp.status === 'In Transit'
-              ? 'text-cyan-400'
+              ? 'text-[var(--mt-accent-text)]'
               : shp.status === 'Completed' || shp.status === 'Delivered'
-              ? 'text-emerald-400'
-              : 'text-slate-300';
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-[var(--mt-text-muted)]';
 
           return (
-            <Card key={shp.id} className={isCurrent ? 'border-cyan-500/50' : ''}>
+            <Card key={shp.id} className={isCurrent ? 'border-[var(--mt-border-strong)] ring-1 ring-sky-500/20 dark:ring-violet-500/25' : ''}>
               <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-400">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[var(--mt-text-subtle)]">
                       <span>{shp.shipment_code}</span>
                       <span aria-hidden="true">·</span>
                       <span className={statusTextColor}>{shp.status}</span>
@@ -231,22 +278,22 @@ export const ShipmentsPage: React.FC = () => {
                       {isCurrent && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-cyan-300 font-semibold">ACTIVE MONITOR</span>
+                          <span className="text-[var(--mt-accent-text)] font-semibold">ACTIVE MONITOR</span>
                         </>
                       )}
                     </div>
                     <CardTitle className="mt-1 flex items-center gap-2">
-                      <Truck className="h-4 w-4 text-cyan-400 shrink-0" />
+                      <Truck className="h-4 w-4 text-[var(--mt-accent-text)] shrink-0" />
                       <span>{shp.origin} → {shp.destination}</span>
                     </CardTitle>
                     {(shp.origin_state || shp.destination_state) && (
-                      <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-1.5">
-                        <MapPin className="h-3 w-3 text-teal-400 shrink-0" />
+                      <p className="text-[11px] text-[var(--mt-text-subtle)] mt-1 flex items-center gap-1.5">
+                        <MapPin className="h-3 w-3 text-teal-600 dark:text-teal-400 shrink-0" />
                         <span>
                           {shp.origin_district ? `${shp.origin_district}, ` : ''}
-                          {shp.origin_state ?? 'Assam'} →{' '}
+                          {shp.origin_state ?? 'Odisha'} →{' '}
                           {shp.destination_district ? `${shp.destination_district}, ` : ''}
-                          {shp.destination_state ?? 'Meghalaya'}
+                          {shp.destination_state ?? 'Odisha'}
                           {shp.route_corridor ? ` · ${shp.route_corridor}` : ''}
                         </span>
                       </p>
@@ -263,31 +310,31 @@ export const ShipmentsPage: React.FC = () => {
               <CardContent className="space-y-4 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div>
-                    <p className="text-slate-400">Driver & Vehicle</p>
-                    <p className="text-slate-100 font-medium mt-0.5">
+                    <p className="text-[var(--mt-text-subtle)]">Driver &amp; Vehicle</p>
+                    <p className="text-[var(--mt-text)] font-medium mt-0.5">
                       {shp.driver_name} · <span className="font-mono">{shp.vehicle_id}</span>
                     </p>
                     {shp.driver_phone && (
-                      <p className="text-[11px] font-mono text-slate-400 mt-0.5">{shp.driver_phone}</p>
+                      <p className="text-[11px] font-mono text-[var(--mt-text-subtle)] mt-0.5">{shp.driver_phone}</p>
                     )}
                   </div>
                   <div>
-                    <p className="text-slate-400">ESP32 Unit & Excursions</p>
-                    <p className="text-slate-100 font-mono mt-0.5">
+                    <p className="text-[var(--mt-text-subtle)]">ESP32 Unit &amp; Excursions</p>
+                    <p className="text-[var(--mt-text)] font-mono mt-0.5">
                       {shp.device_id} · {excCount} excursion{excCount === 1 ? '' : 's'}
                     </p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-[var(--mt-text-subtle)] mt-0.5">
                       Started: {shp.start_time ? formatISTDateTime(shp.start_time) : 'Scheduled'}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-400">GPS Link</p>
-                    <p className="text-slate-100 font-mono mt-0.5 flex items-center gap-1">
-                      <Navigation className="h-3 w-3 text-cyan-400" />
+                    <p className="text-[var(--mt-text-subtle)]">GPS Link</p>
+                    <p className="text-[var(--mt-text)] font-mono mt-0.5 flex items-center gap-1">
+                      <Navigation className="h-3 w-3 text-[var(--mt-accent-text)]" />
                       {dev?.last_gps?.gps_status ?? 'UNAVAILABLE'}
                     </p>
                     {dev?.last_gps && (
-                      <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                      <p className="text-[11px] font-mono text-[var(--mt-text-subtle)] mt-0.5">
                         {dev.last_gps.latitude.toFixed(3)}, {dev.last_gps.longitude.toFixed(3)}
                       </p>
                     )}
@@ -295,9 +342,9 @@ export const ShipmentsPage: React.FC = () => {
                 </div>
 
                 {/* Inline Medicine Reassignment */}
-                <div className="pt-2 border-t border-[#1E3356] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="pt-2 border-t border-[var(--mt-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
-                    <label className="text-slate-400 block mb-1">
+                    <label className="text-[var(--mt-text-subtle)] block mb-1">
                       Cargo Medicine Profile ({med ? `${med.min_temperature.toFixed(1)}°C – ${med.max_temperature.toFixed(1)}°C` : '—'})
                     </label>
                     <Select
@@ -347,31 +394,31 @@ export const ShipmentsPage: React.FC = () => {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create Northeast India Cold-Chain Shipment</DialogTitle>
+            <DialogTitle>Create East &amp; Northeast India Cold-Chain Shipment</DialogTitle>
             <DialogDescription>
-              Assign driver, vehicle, Northeast regional corridor, ESP32 GPS unit, and medicine profile.
+              Assign driver, vehicle, regional corridor across the 12 supported states, ESP32 GPS unit, and medicine profile.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCreate} className="space-y-4 text-sm">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Shipment ID</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Shipment ID</label>
                 <Input value={shipmentCode} onChange={(e) => setShipmentCode(e.target.value)} required />
               </div>
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Vehicle Registration</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Vehicle Registration</label>
                 <Input value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required />
               </div>
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Units / Vials</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Units / Vials</label>
                 <Input type="number" min={1} value={unitsCount} onChange={(e) => setUnitsCount(e.target.value)} />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Assign Registered Driver</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Assign Registered Driver</label>
                 <Select value={selectedDriverId} onValueChange={handleSelectDriver}>
                   <SelectTrigger>
                     <SelectValue placeholder="Choose driver" />
@@ -379,25 +426,25 @@ export const ShipmentsPage: React.FC = () => {
                   <SelectContent>
                     {drivers.map((d) => (
                       <SelectItem key={d.id} value={d.id}>
-                        {d.name} ({d.assigned_state ?? 'NE'})
+                        {d.name} ({d.assigned_state ?? 'India'})
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Driver Full Name</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Driver Full Name</label>
                 <Input
-                  placeholder="e.g. Bikash Das"
+                  placeholder="e.g. Atman Acharya"
                   value={driverName}
                   onChange={(e) => setDriverName(e.target.value)}
                   required
                 />
               </div>
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Driver Mobile (IST)</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Driver Mobile (+91)</label>
                 <Input
-                  placeholder="+91 98640 00000"
+                  placeholder="+91 99380 64555"
                   value={driverPhone}
                   onChange={(e) => setDriverPhone(e.target.value)}
                   required
@@ -406,9 +453,11 @@ export const ShipmentsPage: React.FC = () => {
             </div>
 
             {/* Hub Presets */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[#1E3356] bg-[#071021] p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3">
               <div>
-                <label className="text-xs text-cyan-300 block mb-1">Pickup Hub Preset (NE India)</label>
+                <label className="text-xs font-medium text-[var(--mt-accent-text)] block mb-1">
+                  Pickup Hub Preset (East &amp; NE India)
+                </label>
                 <Select value={originHubId} onValueChange={applyOriginHub}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select pickup hub" />
@@ -423,7 +472,9 @@ export const ShipmentsPage: React.FC = () => {
                 </Select>
               </div>
               <div>
-                <label className="text-xs text-cyan-300 block mb-1">Delivery Hub Preset (NE India)</label>
+                <label className="text-xs font-medium text-[var(--mt-accent-text)] block mb-1">
+                  Delivery Hub Preset (East &amp; NE India)
+                </label>
                 <Select value={destHubId} onValueChange={applyDestHub}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select delivery hub" />
@@ -441,7 +492,18 @@ export const ShipmentsPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-2">
-                <label className="text-xs text-slate-300 block">Pickup Location & State / District</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-[var(--mt-text)]">Pickup Location &amp; State / District</label>
+                  <button
+                    type="button"
+                    onClick={handleGeocodeOrigin}
+                    disabled={geocodingOrigin}
+                    className="text-[11px] text-[var(--mt-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Search className="h-3 w-3" />
+                    {geocodingOrigin ? 'Looking up...' : 'Geocode Address'}
+                  </button>
+                </div>
                 <Input value={origin} onChange={(e) => setOrigin(e.target.value)} placeholder="Origin Facility" required />
                 <div className="grid grid-cols-2 gap-2">
                   <Select value={originState} onValueChange={(v) => setOriginState(v as NortheastState)}>
@@ -465,7 +527,18 @@ export const ShipmentsPage: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs text-slate-300 block">Delivery Location & State / District</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-[var(--mt-text)]">Delivery Location &amp; State / District</label>
+                  <button
+                    type="button"
+                    onClick={handleGeocodeDest}
+                    disabled={geocodingDest}
+                    className="text-[11px] text-[var(--mt-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Search className="h-3 w-3" />
+                    {geocodingDest ? 'Looking up...' : 'Geocode Address'}
+                  </button>
+                </div>
                 <Input
                   value={destination}
                   onChange={(e) => setDestination(e.target.value)}
@@ -496,11 +569,11 @@ export const ShipmentsPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Highway / Route Corridor</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Highway / Route Corridor</label>
                 <Input value={routeCorridor} onChange={(e) => setRouteCorridor(e.target.value)} />
               </div>
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Route Terrain Type</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Route Terrain Type</label>
                 <Select value={terrainType} onValueChange={(v) => setTerrainType(v as TerrainType)}>
                   <SelectTrigger>
                     <SelectValue />
@@ -516,7 +589,7 @@ export const ShipmentsPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Medicine Profile</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Medicine Profile</label>
                 <Select value={medicineId} onValueChange={setMedicineId}>
                   <SelectTrigger>
                     <SelectValue placeholder="Choose medicine" />
@@ -531,7 +604,7 @@ export const ShipmentsPage: React.FC = () => {
                 </Select>
               </div>
               <div>
-                <label className="text-xs text-slate-300 block mb-1">ESP32 + GPS Sensor Unit</label>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">ESP32 + GPS Sensor Unit</label>
                 <Select value={deviceId} onValueChange={setDeviceId}>
                   <SelectTrigger>
                     <SelectValue placeholder="Choose device" />
@@ -547,10 +620,10 @@ export const ShipmentsPage: React.FC = () => {
               </div>
             </div>
 
-            <label className="flex items-center justify-between rounded-lg border border-[#1E3356] bg-[#071021] p-3 cursor-pointer">
+            <label className="flex items-center justify-between rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3 cursor-pointer">
               <div>
-                <p className="text-xs font-medium text-slate-200">Start Transit Monitoring Immediately</p>
-                <p className="text-[11px] text-slate-400">Sets this shipment as active with GPS & thermal tracking.</p>
+                <p className="text-xs font-medium text-[var(--mt-text)]">Start Transit Monitoring Immediately</p>
+                <p className="text-[11px] text-[var(--mt-text-subtle)]">Sets this shipment as active with GPS &amp; thermal tracking.</p>
               </div>
               <Switch checked={startImmediately} onCheckedChange={setStartImmediately} />
             </label>
@@ -565,7 +638,6 @@ export const ShipmentsPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Complete Shipment Detail Modal (Route Map, GPS Trail, Temp Graph, Alarms, Timeline) */}
       <ShipmentDetailModal shipment={detailShipment} onClose={() => setDetailShipment(null)} />
     </div>
   );

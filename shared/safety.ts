@@ -8,6 +8,8 @@ export type ShipmentStatus = 'Scheduled' | 'In Transit' | 'Delivered' | 'Alert' 
 
 export type AlertSeverity = 'WARNING' | 'CRITICAL' | 'ERROR';
 
+export type ThemePreference = 'light' | 'dark' | 'system';
+
 export type AlertType =
   | 'HIGH_TEMP_WARNING'
   | 'LOW_TEMP_WARNING'
@@ -94,11 +96,20 @@ export interface MedicineProfile {
   id: string;
   medicine_name: string;
   category: string;
+  recommended_range?: string;
   min_temperature: number;
   max_temperature: number;
   warning_margin: number;
+  freeze_sensitivity?: boolean;
+  heat_sensitivity?: boolean;
+  light_sensitivity?: boolean;
   storage_notes: string;
+  transportation_instructions?: string;
+  precautions?: string;
+  excursion_allowance_notes?: string;
+  bulk_storage_notes?: string;
   reference_info: string;
+  needs_verification_warning?: boolean;
   is_demo_profile?: boolean;
   created_at: string;
 }
@@ -120,15 +131,17 @@ export interface DeviceRecord {
   last_command: string | null;
   last_command_at: string | null;
   created_at: string;
-  // GPS & repeating alarm extensions
   gps_module_connected?: boolean;
   last_gps?: GpsPosition | null;
+  last_gps_timestamp?: string | null;
   alarm_repeat_interval_seconds?: number;
   last_alarm_beep_at?: string | null;
   alarm_repeat_count?: number;
   active_alarm_event_id?: string | null;
   offline_queue_count?: number;
   last_heartbeat_at?: string | null;
+  oled_status?: string;
+  network_status?: string;
 }
 
 export interface ShipmentRecord {
@@ -145,7 +158,6 @@ export interface ShipmentRecord {
   estimated_delivery: string | null;
   end_time: string | null;
   created_at: string;
-  // Northeast India & GPS extensions
   organization_id?: string;
   driver_id?: string;
   driver_phone?: string;
@@ -171,6 +183,7 @@ export interface TemperatureReading {
   id: string;
   device_id: string;
   shipment_id: string;
+  medicine_id?: string;
   temperature: number | null;
   status: SafetyStatus;
   sensor_connected: boolean;
@@ -192,7 +205,6 @@ export interface AlertRecord {
   acknowledged_by: string | null;
   acknowledged_at: string | null;
   created_at: string;
-  // Repeating alarm & GPS extensions
   alarm_status?: AlarmStatus;
   repeat_interval_seconds?: number;
   repeat_count?: number;
@@ -226,11 +238,11 @@ export interface SystemSettings {
   local_network_url: string;
   demo_scenario: string;
   demo_auto_drift: boolean;
-  // Northeast India, GPS & Repeating Alarm extensions
   gps_update_interval_seconds?: number;
   gps_simulation_enabled?: boolean;
   alarm_repeat_interval_seconds?: number;
   region_focus?: string;
+  theme_preference?: ThemePreference;
 }
 
 export interface SafetyEvaluation {
@@ -420,6 +432,83 @@ export function computeExcursionSummary(
     timeAboveMaxSeconds,
     timeBelowMinSeconds,
     activeExcursion,
+  };
+}
+
+export interface HeuristicRiskResult {
+  score: number;
+  level: 'LOW' | 'MODERATE' | 'ELEVATED' | 'HIGH';
+  factors: string[];
+  is_heuristic: true;
+  disclaimer: string;
+}
+
+export function computeHeuristicExcursionRisk(params: {
+  temperature: number | null | undefined;
+  profile: MedicineProfile | null | undefined;
+  evaluationStatus: SafetyStatus;
+  excursionCount: number;
+  terrain?: TerrainType;
+  gpsStale?: boolean;
+}): HeuristicRiskResult {
+  const { temperature, profile, evaluationStatus, excursionCount, terrain, gpsStale } = params;
+  let score = 8;
+  const factors: string[] = [];
+
+  if (evaluationStatus === 'CRITICAL') {
+    score += 55;
+    factors.push('Active threshold breach');
+  } else if (evaluationStatus === 'SENSOR_ERROR') {
+    score += 42;
+    factors.push('Probe or telemetry timeout');
+  } else if (evaluationStatus === 'WARNING') {
+    score += 28;
+    factors.push('Inside warning margin band');
+  }
+
+  if (profile && temperature !== null && temperature !== undefined && Number.isFinite(temperature)) {
+    const span = Math.max(0.5, profile.max_temperature - profile.min_temperature);
+    const midpoint = (profile.min_temperature + profile.max_temperature) / 2;
+    const normalizedDist = Math.min(1.5, Math.abs(temperature - midpoint) / (span / 2));
+    score += Math.round(normalizedDist * 18);
+    if (profile.freeze_sensitivity && temperature <= profile.min_temperature + profile.warning_margin) {
+      score += 10;
+      factors.push('Freeze-sensitive payload near lower limit');
+    }
+  }
+
+  if (excursionCount > 0) {
+    score += Math.min(20, excursionCount * 7);
+    factors.push(`${excursionCount} prior excursion event(s)`);
+  }
+
+  if (terrain === 'Remote Hill Route') {
+    score += 9;
+    factors.push('Remote hill corridor latency');
+  } else if (terrain === 'Mountainous') {
+    score += 5;
+    factors.push('Mountain gradient ambient swing');
+  }
+
+  if (gpsStale) {
+    score += 6;
+    factors.push('Stale/offline GPS link');
+  }
+
+  const bounded = Math.max(0, Math.min(100, score));
+  const level: HeuristicRiskResult['level'] =
+    bounded >= 75 ? 'HIGH' : bounded >= 50 ? 'ELEVATED' : bounded >= 25 ? 'MODERATE' : 'LOW';
+
+  if (factors.length === 0) {
+    factors.push('Steady mid-band thermal stability');
+  }
+
+  return {
+    score: bounded,
+    level,
+    factors,
+    is_heuristic: true,
+    disclaimer: 'Simulated / Heuristic mathematical estimate derived from thermal margins and route telemetry — not predictive AI or stability certification.',
   };
 }
 

@@ -1,24 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertOctagon,
-  AlertTriangle,
   ArrowUpDown,
   CheckCircle2,
   Eye,
   Flag,
+  Gauge,
   MapPin,
   Navigation,
   Phone,
   Search,
   ShieldAlert,
   Truck,
-  WifiOff,
 } from 'lucide-react';
 import { useMediTemp } from '@/src/context/MediTempContext';
 import {
   ConnectionStatus,
   SafetyStatus,
   ShipmentRecord,
+  computeHeuristicExcursionRisk,
   evaluateTemperatureSafety,
 } from '@/shared/safety';
 import { NORTHEAST_STATES, NortheastState, formatISTDateTime, formatISTTime } from '@/shared/northeast';
@@ -47,7 +46,6 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
 
   const staleTimeout = state?.settings.stale_timeout_seconds ?? 20;
 
-  // Enrich every shipment with live device, medicine, safety evaluation, and GPS trail
   const enrichedShipments = useMemo(() => {
     if (!state) return [];
     return state.shipments.map((shipment) => {
@@ -63,17 +61,29 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
         nowMs,
       });
       const gpsTrail = (state.gps_trails || []).filter((g) => g.shipment_id === shipment.id);
+      const excursionCount = (state.excursions || []).filter((e) => e.shipment_id === shipment.id).length;
+      const risk = computeHeuristicExcursionRisk({
+        temperature: device?.sensor_connected ? device.current_temperature : null,
+        profile: medicine,
+        evaluationStatus: evaluation.status,
+        excursionCount,
+        terrain: shipment.terrain_type,
+        gpsStale:
+          !device?.last_gps?.gps_fix ||
+          device?.connection_status === 'DATA_STALE' ||
+          device?.connection_status === 'OFFLINE',
+      });
       return {
         shipment,
         device,
         medicine,
         evaluation,
         gpsTrail,
+        risk,
       };
     });
   }, [state, staleTimeout, nowMs]);
 
-  // 8 Organization KPIs
   const kpis = useMemo(() => {
     const active = enrichedShipments.filter(
       (e) => e.shipment.status === 'In Transit' || e.shipment.status === 'Alert'
@@ -102,7 +112,13 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
     };
   }, [enrichedShipments, state?.devices]);
 
-  // Map entries (active / alert / scheduled shipments matching selected NE state)
+  const topRiskActive = useMemo(() => {
+    const active = enrichedShipments.filter(
+      (e) => e.shipment.status === 'In Transit' || e.shipment.status === 'Alert'
+    );
+    return [...active].sort((a, b) => b.risk.score - a.risk.score).slice(0, 3);
+  }, [enrichedShipments]);
+
   const mapEntries: MapShipmentEntry[] = useMemo(() => {
     return enrichedShipments
       .filter((e) => e.shipment.status !== 'Completed')
@@ -119,7 +135,6 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
       }));
   }, [enrichedShipments, selectedState]);
 
-  // Filtered & sorted table rows
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = enrichedShipments.filter((e) => {
@@ -195,11 +210,11 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-mono text-cyan-400">
+          <p className="text-xs font-mono text-[var(--mt-accent-text)]">
             ORGANIZATION AUTHORITY COMMAND CENTER · EAST &amp; NORTHEAST INDIA (12 STATES)
           </p>
-          <h1 className="text-2xl font-bold font-display text-white mt-0.5">
-            Regional Cold-Chain Fleet & GPS Monitoring
+          <h1 className="text-2xl font-bold font-display text-[var(--mt-text)] mt-0.5">
+            Regional Cold-Chain Fleet &amp; GPS Monitoring
           </h1>
         </div>
 
@@ -216,42 +231,42 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
       {/* 8 Authority KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
         <Card className="p-3.5">
-          <p className="text-[11px] text-slate-400">Active Shipments</p>
-          <p className="text-2xl font-mono font-bold text-white mt-1 tabular-nums">{kpis.totalActive}</p>
+          <p className="text-[11px] text-[var(--mt-text-subtle)]">Active Shipments</p>
+          <p className="text-2xl font-mono font-bold text-[var(--mt-text)] mt-1 tabular-nums">{kpis.totalActive}</p>
         </Card>
         <Card className="p-3.5">
-          <p className="text-[11px] text-slate-400">Safe Shipments</p>
-          <p className="text-2xl font-mono font-bold text-emerald-400 mt-1 tabular-nums">{kpis.safeCount}</p>
+          <p className="text-[11px] text-[var(--mt-text-subtle)]">Safe Shipments</p>
+          <p className="text-2xl font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">{kpis.safeCount}</p>
         </Card>
         <Card className="p-3.5">
-          <p className="text-[11px] text-slate-400">Warnings</p>
-          <p className="text-2xl font-mono font-bold text-amber-400 mt-1 tabular-nums">{kpis.warnCount}</p>
+          <p className="text-[11px] text-[var(--mt-text-subtle)]">Warnings</p>
+          <p className="text-2xl font-mono font-bold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">{kpis.warnCount}</p>
         </Card>
         <Card className="p-3.5">
-          <p className="text-[11px] text-slate-400">Critical Excursions</p>
-          <p className="text-2xl font-mono font-bold text-red-400 mt-1 tabular-nums">{kpis.critCount}</p>
+          <p className="text-[11px] text-[var(--mt-text-subtle)]">Critical Excursions</p>
+          <p className="text-2xl font-mono font-bold text-red-600 dark:text-red-400 mt-1 tabular-nums">{kpis.critCount}</p>
         </Card>
         <Card className="p-3.5">
-          <p className="text-[11px] text-slate-400">Offline / Stale Units</p>
-          <p className="text-2xl font-mono font-bold text-slate-200 mt-1 tabular-nums">{kpis.offlineDevices}</p>
+          <p className="text-[11px] text-[var(--mt-text-subtle)]">Offline / Stale Units</p>
+          <p className="text-2xl font-mono font-bold text-[var(--mt-text)] mt-1 tabular-nums">{kpis.offlineDevices}</p>
         </Card>
         <Card className="p-3.5">
-          <p className="text-[11px] text-slate-400">Active Drivers</p>
-          <p className="text-2xl font-mono font-bold text-cyan-300 mt-1 tabular-nums">{kpis.activeDrivers}</p>
+          <p className="text-[11px] text-[var(--mt-text-subtle)]">Active Drivers</p>
+          <p className="text-2xl font-mono font-bold text-[var(--mt-accent-text)] mt-1 tabular-nums">{kpis.activeDrivers}</p>
         </Card>
         <Card className="p-3.5">
-          <p className="text-[11px] text-slate-400">Delivered</p>
-          <p className="text-2xl font-mono font-bold text-teal-300 mt-1 tabular-nums">{kpis.deliveredCount}</p>
+          <p className="text-[11px] text-[var(--mt-text-subtle)]">Delivered</p>
+          <p className="text-2xl font-mono font-bold text-teal-600 dark:text-teal-300 mt-1 tabular-nums">{kpis.deliveredCount}</p>
         </Card>
         <Card className="p-3.5">
-          <p className="text-[11px] text-slate-400">Doses / Units Transit</p>
-          <p className="text-2xl font-mono font-bold text-white mt-1 tabular-nums">
+          <p className="text-[11px] text-[var(--mt-text-subtle)]">Doses / Units Transit</p>
+          <p className="text-2xl font-mono font-bold text-[var(--mt-text)] mt-1 tabular-nums">
             {kpis.totalMedicineUnits.toLocaleString('en-IN')}
           </p>
         </Card>
       </div>
 
-      {/* Northeast India State Filter Bar */}
+      {/* State Filter Bar */}
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           onClick={() => {
@@ -260,11 +275,11 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
           }}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
             selectedState === 'ALL'
-              ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'
-              : 'bg-[#0B162B] text-slate-400 border border-[#1E3356] hover:text-white'
+              ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
+              : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
           }`}
         >
-          All East & NE States
+          All East &amp; NE States
         </button>
         {NORTHEAST_STATES.map((st) => (
           <button
@@ -275,8 +290,8 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
             }}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
               selectedState === st
-                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'
-                : 'bg-[#0B162B] text-slate-400 border border-[#1E3356] hover:text-white'
+                ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] border border-[var(--mt-border-strong)]'
+                : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
             }`}
           >
             {st}
@@ -284,21 +299,21 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
         ))}
       </div>
 
-      {/* Row 2: Interactive Northeast India Map + Authority Alert Queue */}
+      {/* Row 2: Google Maps Regional View + Authority Alert Queue */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         <Card className="xl:col-span-8 flex flex-col">
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-cyan-400" />
-                  Northeast India Live Logistics & GPS Map
+                  <MapPin className="h-4 w-4 text-[var(--mt-accent-text)]" />
+                  East &amp; Northeast India Live Logistics &amp; GPS Map
                 </CardTitle>
                 <CardDescription>
                   Click any vehicle marker for live temperature, safe limits, GPS update time (IST), and shipment inspection.
                 </CardDescription>
               </div>
-              <span className="text-xs font-mono text-slate-400">
+              <span className="text-xs font-mono text-[var(--mt-text-subtle)]">
                 {mapEntries.length} shipment(s) plotted
               </span>
             </div>
@@ -324,13 +339,13 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 text-red-400" />
+                <ShieldAlert className="h-4 w-4 text-red-500 dark:text-red-400" />
                 Authority Alert Queue
               </CardTitle>
               {onNavigate && (
                 <button
                   onClick={() => onNavigate('alerts')}
-                  className="text-xs text-cyan-400 hover:text-cyan-300 cursor-pointer"
+                  className="text-xs text-[var(--mt-accent-text)] hover:underline cursor-pointer"
                 >
                   All Alerts
                 </button>
@@ -342,9 +357,9 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
           </CardHeader>
           <CardContent className="flex-1 space-y-2.5 max-h-[455px] overflow-y-auto pr-1">
             {priorityAlerts.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400">
-                <CheckCircle2 className="h-8 w-8 text-emerald-400 mx-auto mb-2" />
-                No alerts across Northeast India fleet.
+              <div className="py-12 text-center text-xs text-[var(--mt-text-muted)]">
+                <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
+                No alerts across East &amp; Northeast India fleet.
               </div>
             ) : (
               priorityAlerts.map((al) => {
@@ -363,43 +378,52 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                     key={al.id}
                     className={`rounded-xl border p-3 text-xs space-y-2 ${
                       isCrit && !al.acknowledged
-                        ? 'bg-red-950/40 border-red-500/60'
+                        ? 'bg-red-50 dark:bg-red-950/40 border-red-500/60'
                         : isWarn && !al.acknowledged
-                        ? 'bg-amber-950/25 border-amber-500/40'
-                        : 'bg-[#071021] border-[#1E3356]'
+                        ? 'bg-amber-50 dark:bg-amber-950/25 border-amber-500/45'
+                        : 'bg-[var(--mt-surface-alt)] border-[var(--mt-border)]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`font-semibold ${
-                          isCrit ? 'text-red-300' : isWarn ? 'text-amber-300' : 'text-slate-300'
+                          isCrit
+                            ? 'text-red-700 dark:text-red-300'
+                            : isWarn
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-[var(--mt-text)]'
                         }`}
                       >
                         {al.severity} · {shp?.shipment_code ?? al.shipment_id}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400">
+                      <span className="font-mono text-[11px] text-[var(--mt-text-subtle)]">
                         {formatISTTime(al.created_at)}
                       </span>
                     </div>
 
-                    <p className="text-slate-100">
+                    <p className="text-[var(--mt-text)]">
                       <span className="font-medium">{shp?.driver_name ?? 'Driver'}</span> ({shp?.vehicle_id}) ·{' '}
                       {med?.medicine_name ?? 'Medicine'}
                     </p>
-                    <p className="text-slate-300">
+                    <p className="text-[var(--mt-text-muted)]">
                       {al.temperature !== null ? `${al.temperature.toFixed(1)}°C — ` : ''}
                       {al.message}
                     </p>
 
-                    {/* Driver Acknowledgment & Excursion Condition State */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#1E3356]/70">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--mt-border)]">
                       <div className="space-y-0.5 text-[11px]">
-                        <p className={al.acknowledged ? 'text-emerald-300 font-medium' : 'text-red-300 font-semibold'}>
+                        <p
+                          className={
+                            al.acknowledged
+                              ? 'text-emerald-700 dark:text-emerald-300 font-medium'
+                              : 'text-red-700 dark:text-red-300 font-semibold'
+                          }
+                        >
                           {al.acknowledged
                             ? `Ack by ${al.acknowledged_by} (${formatISTTime(al.acknowledged_at)})`
                             : `Not Acknowledged · Repeat #${al.repeat_count ?? 1}`}
                         </p>
-                        <p className="text-slate-400">
+                        <p className="text-[var(--mt-text-subtle)]">
                           {dev?.connection_status === 'OFFLINE' || dev?.connection_status === 'DATA_STALE'
                             ? 'Device Offline / Stale'
                             : ongoingExcursion
@@ -422,7 +446,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                         {shp?.driver_phone && (
                           <a
                             href={`tel:${shp.driver_phone.replace(/\s+/g, '')}`}
-                            className="h-7 px-2 inline-flex items-center gap-1 rounded-md border border-teal-500/40 text-teal-300 hover:bg-teal-500/15 text-[11px]"
+                            className="h-7 px-2 inline-flex items-center gap-1 rounded-md border border-teal-500/40 text-teal-700 dark:text-teal-300 hover:bg-teal-500/15 text-[11px]"
                           >
                             <Phone className="h-3 w-3" />
                             Call
@@ -448,22 +472,69 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
         </Card>
       </div>
 
-      {/* Live Shipment Monitoring Table (13 columns + Search/Filter/Sort) */}
+      {/* Simulated / Heuristic Fleet Excursion Risk Strip */}
+      {topRiskActive.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Gauge className="h-4 w-4 text-[var(--mt-accent-text)]" />
+                Fleet Excursion Risk Watchlist
+              </CardTitle>
+              <span className="rounded-md border border-[var(--mt-border-strong)] bg-[var(--mt-surface-alt)] px-2.5 py-0.5 text-[11px] font-mono text-[var(--mt-text-muted)]">
+                Simulated / Heuristic Estimate
+              </span>
+            </div>
+            <CardDescription>
+              Mathematical heuristic index derived from active thermal margin, prior excursions, terrain type, and GPS link freshness (not predictive AI).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            {topRiskActive.map(({ shipment, medicine, risk }) => (
+              <div
+                key={shipment.id}
+                onClick={() => setDetailShipment(shipment)}
+                className="rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3.5 space-y-2 cursor-pointer hover:border-[var(--mt-border-strong)] transition-colors"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-bold text-[var(--mt-text)]">{shipment.shipment_code}</span>
+                  <span
+                    className={`font-mono font-bold px-2 py-0.5 rounded border text-[10px] ${
+                      risk.level === 'HIGH'
+                        ? 'border-red-400 text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50'
+                        : risk.level === 'ELEVATED'
+                        ? 'border-amber-400 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50'
+                        : 'border-sky-400 text-sky-700 dark:text-violet-300 bg-sky-50 dark:bg-violet-950/50'
+                    }`}
+                  >
+                    {risk.level} · {risk.score}/100
+                  </span>
+                </div>
+                <p className="text-[var(--mt-text-muted)] truncate">
+                  {medicine?.medicine_name ?? 'Cargo'} · {shipment.origin_state} → {shipment.destination_state}
+                </p>
+                <p className="text-[11px] text-[var(--mt-text-subtle)]">{risk.factors.join(' · ')}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Live Shipment Monitoring Table */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle>Live Regional Shipment Monitoring</CardTitle>
               <CardDescription>
-                Filter across Northeast India states, medicines, drivers, temperature status, or ESP32 connection health.
+                Filter across East &amp; Northeast India states, medicines, drivers, temperature status, or ESP32 connection health.
               </CardDescription>
             </div>
           </div>
 
-          {/* Search & Filter Toolbar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-3">
             <div className="relative">
-              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="h-3.5 w-3.5 text-[var(--mt-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
                 className="pl-8 text-xs"
                 placeholder="Search ID, driver, vehicle, city..."
@@ -535,12 +606,12 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
         </CardHeader>
 
         <CardContent>
-          <div className="overflow-x-auto rounded-lg border border-[#1E3356]">
+          <div className="overflow-x-auto rounded-lg border border-[var(--mt-border)]">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#071021] text-slate-400 border-b border-[#1E3356] whitespace-nowrap">
+              <thead className="bg-[var(--mt-surface-alt)] text-[var(--mt-text-muted)] border-b border-[var(--mt-border)] whitespace-nowrap">
                 <tr>
                   <th className="px-3 py-2.5 font-medium">
-                    <button onClick={() => handleSort('code')} className="inline-flex items-center gap-1 cursor-pointer hover:text-white">
+                    <button onClick={() => handleSort('code')} className="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--mt-text)]">
                       Shipment ID <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
@@ -548,7 +619,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                   <th className="px-3 py-2.5 font-medium">Vehicle</th>
                   <th className="px-3 py-2.5 font-medium">Medicine</th>
                   <th className="px-3 py-2.5 font-medium text-right">
-                    <button onClick={() => handleSort('temp')} className="inline-flex items-center gap-1 cursor-pointer hover:text-white">
+                    <button onClick={() => handleSort('temp')} className="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--mt-text)]">
                       Temp <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
@@ -557,21 +628,21 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                   <th className="px-3 py-2.5 font-medium">Destination</th>
                   <th className="px-3 py-2.5 font-medium">Current GPS Location</th>
                   <th className="px-3 py-2.5 font-medium">
-                    <button onClick={() => handleSort('gps_time')} className="inline-flex items-center gap-1 cursor-pointer hover:text-white">
+                    <button onClick={() => handleSort('gps_time')} className="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--mt-text)]">
                       Last GPS (IST) <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
                   <th className="px-3 py-2.5 font-medium">Device</th>
                   <th className="px-3 py-2.5 font-medium">Temp Status</th>
                   <th className="px-3 py-2.5 font-medium text-right">
-                    <button onClick={() => handleSort('progress')} className="inline-flex items-center gap-1 cursor-pointer hover:text-white">
+                    <button onClick={() => handleSort('progress')} className="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--mt-text)]">
                       Progress <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
                   <th className="px-3 py-2.5 font-medium text-right">Inspect</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1E3356]">
+              <tbody className="divide-y divide-[var(--mt-border)]">
                 {filteredRows.map(({ shipment, device, medicine, evaluation }) => {
                   const gps = device?.last_gps;
                   const tempText =
@@ -580,56 +651,56 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                       : 'Error';
                   const tempColor =
                     evaluation.status === 'SAFE'
-                      ? 'text-emerald-400'
+                      ? 'text-emerald-600 dark:text-emerald-400'
                       : evaluation.status === 'WARNING'
-                      ? 'text-amber-400'
+                      ? 'text-amber-600 dark:text-amber-400'
                       : evaluation.status === 'CRITICAL'
-                      ? 'text-red-400'
-                      : 'text-slate-400';
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-[var(--mt-text-subtle)]';
 
                   return (
                     <tr
                       key={shipment.id}
-                      className="hover:bg-[#10203C]/50 transition-colors cursor-pointer"
+                      className="hover:bg-[var(--mt-surface-hover)] transition-colors cursor-pointer"
                       onClick={() => setDetailShipment(shipment)}
                     >
-                      <td className="px-3 py-2.5 font-mono font-semibold text-cyan-300 whitespace-nowrap">
+                      <td className="px-3 py-2.5 font-mono font-semibold text-[var(--mt-accent-text)] whitespace-nowrap">
                         {shipment.shipment_code}
                       </td>
-                      <td className="px-3 py-2.5 text-slate-100 whitespace-nowrap">{shipment.driver_name}</td>
-                      <td className="px-3 py-2.5 font-mono text-slate-300 whitespace-nowrap">{shipment.vehicle_id}</td>
-                      <td className="px-3 py-2.5 text-slate-200 max-w-[160px] truncate">
+                      <td className="px-3 py-2.5 text-[var(--mt-text)] whitespace-nowrap">{shipment.driver_name}</td>
+                      <td className="px-3 py-2.5 font-mono text-[var(--mt-text-muted)] whitespace-nowrap">{shipment.vehicle_id}</td>
+                      <td className="px-3 py-2.5 text-[var(--mt-text)] max-w-[160px] truncate">
                         {medicine?.medicine_name ?? '—'}
                       </td>
                       <td className={`px-3 py-2.5 text-right font-mono font-bold tabular-nums whitespace-nowrap ${tempColor}`}>
                         {tempText}
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-slate-300 whitespace-nowrap tabular-nums">
+                      <td className="px-3 py-2.5 font-mono text-[var(--mt-text-muted)] whitespace-nowrap tabular-nums">
                         {medicine ? `${medicine.min_temperature.toFixed(1)}–${medicine.max_temperature.toFixed(1)}°C` : '—'}
                       </td>
-                      <td className="px-3 py-2.5 text-slate-300 max-w-[150px] truncate">{shipment.origin}</td>
-                      <td className="px-3 py-2.5 text-slate-300 max-w-[150px] truncate">{shipment.destination}</td>
+                      <td className="px-3 py-2.5 text-[var(--mt-text-muted)] max-w-[150px] truncate">{shipment.origin}</td>
+                      <td className="px-3 py-2.5 text-[var(--mt-text-muted)] max-w-[150px] truncate">{shipment.destination}</td>
                       <td className="px-3 py-2.5 font-mono text-[11px] whitespace-nowrap">
                         {gps ? (
-                          <span className={gps.gps_fix ? 'text-cyan-300' : 'text-amber-300'}>
+                          <span className={gps.gps_fix ? 'text-[var(--mt-accent-text)]' : 'text-amber-600 dark:text-amber-300'}>
                             {gps.latitude.toFixed(4)}, {gps.longitude.toFixed(4)}
                             {gps.gps_fix ? '' : ' (Stale)'}
                           </span>
                         ) : (
-                          <span className="text-slate-500">Unavailable</span>
+                          <span className="text-[var(--mt-text-subtle)]">Unavailable</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-300 whitespace-nowrap">
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-[var(--mt-text-muted)] whitespace-nowrap">
                         {formatISTDateTime(gps?.recorded_at ?? device?.last_seen)}
                       </td>
                       <td className="px-3 py-2.5 font-mono text-[11px] whitespace-nowrap">
                         <span
                           className={
                             device?.connection_status === 'ONLINE'
-                              ? 'text-emerald-400'
+                              ? 'text-emerald-600 dark:text-emerald-400'
                               : device?.connection_status === 'DATA_STALE'
-                              ? 'text-amber-400'
-                              : 'text-red-400'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-red-600 dark:text-red-400'
                           }
                         >
                           {device?.connection_status ?? 'OFFLINE'}
@@ -638,7 +709,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                       <td className={`px-3 py-2.5 font-semibold whitespace-nowrap ${tempColor}`}>
                         {evaluation.status}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-200 whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[var(--mt-text)] whitespace-nowrap">
                         {shipment.progress_percent ?? 0}%
                       </td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
@@ -650,7 +721,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                             onClick={() => setFocusedMapShipmentId(shipment.id)}
                             title="Focus on Map"
                           >
-                            <Navigation className="h-3.5 w-3.5 text-cyan-400" />
+                            <Navigation className="h-3.5 w-3.5 text-[var(--mt-accent-text)]" />
                           </Button>
                           <Button
                             size="sm"
@@ -668,8 +739,8 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
                 })}
                 {filteredRows.length === 0 && (
                   <tr>
-                    <td colSpan={14} className="px-4 py-8 text-center text-slate-400">
-                      No shipments match the selected Northeast India filters.
+                    <td colSpan={14} className="px-4 py-8 text-center text-[var(--mt-text-muted)]">
+                      No shipments match the selected regional filters.
                     </td>
                   </tr>
                 )}
@@ -684,7 +755,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
         <Card className="border-amber-500/40">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Flag className="h-4 w-4 text-amber-400" />
+              <Flag className="h-4 w-4 text-amber-500 dark:text-amber-400" />
               Open Driver Field Reports ({openIssues.length})
             </CardTitle>
           </CardHeader>
@@ -694,14 +765,14 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
               return (
                 <div
                   key={iss.id}
-                  className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5 flex items-start justify-between gap-3"
+                  className="rounded-xl border border-amber-500/35 bg-amber-50 dark:bg-amber-950/20 p-3.5 flex items-start justify-between gap-3"
                 >
                   <div className="space-y-1">
-                    <p className="font-semibold text-amber-200">
+                    <p className="font-semibold text-amber-800 dark:text-amber-200">
                       {iss.category.replaceAll('_', ' ')} · {shp?.shipment_code ?? iss.shipment_id}
                     </p>
-                    <p className="text-slate-200">{iss.message}</p>
-                    <p className="text-slate-400 font-mono">
+                    <p className="text-[var(--mt-text)]">{iss.message}</p>
+                    <p className="text-[var(--mt-text-subtle)] font-mono">
                       {iss.driver_name} · {formatISTDateTime(iss.created_at)}
                     </p>
                   </div>

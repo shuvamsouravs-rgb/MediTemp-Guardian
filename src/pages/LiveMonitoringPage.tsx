@@ -60,7 +60,6 @@ export const LiveMonitoringPage: React.FC = () => {
         setIsFullscreenOverlay((v) => !v);
       }
     } catch {
-      // Fallback full-viewport overlay inside iframe
       setIsFullscreenOverlay((v) => !v);
     }
   };
@@ -81,38 +80,34 @@ export const LiveMonitoringPage: React.FC = () => {
 
   const bannerTone =
     evaluation.status === 'SAFE'
-      ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+      ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-500/45 text-emerald-800 dark:text-emerald-300'
       : evaluation.status === 'WARNING'
-      ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
+      ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500/50 text-amber-800 dark:text-amber-300'
       : evaluation.status === 'CRITICAL'
-      ? 'bg-red-500/20 border-red-500/70 text-red-200'
-      : 'bg-slate-700/25 border-slate-500/40 text-slate-300';
+      ? 'bg-red-50 dark:bg-red-500/20 border-red-500/70 text-red-800 dark:text-red-200'
+      : 'bg-slate-100 dark:bg-slate-800/35 border-slate-400/40 text-slate-700 dark:text-slate-300';
 
   return (
     <div
       ref={containerRef}
       className={
         isFullscreenOverlay
-          ? 'fixed inset-0 z-50 bg-[#060D1A] overflow-y-auto p-4 sm:p-6 space-y-5'
+          ? 'fixed inset-0 z-50 bg-[var(--mt-bg)] overflow-y-auto p-4 sm:p-6 space-y-5'
           : 'space-y-5'
       }
     >
       {/* Top Action Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-mono text-cyan-400">
+          <p className="text-xs font-mono text-[var(--mt-accent-text)]">
             {isDemo ? 'SIMULATED DATA' : 'LIVE ESP32 STREAM'} · {activeShipment?.shipment_code ?? 'UNASSIGNED'}
           </p>
-          <h2 className="text-xl font-bold font-display text-white">Real-Time Cold-Chain Monitor</h2>
+          <h2 className="text-xl font-bold font-display text-[var(--mt-text)]">Real-Time Cold-Chain Monitor</h2>
         </div>
 
         <div className="flex items-center gap-2.5">
           {activeDevice?.buzzer_active && (
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={handleSilenceBuzzer}
-            >
+            <Button size="sm" variant="destructive" onClick={handleSilenceBuzzer}>
               <VolumeX className="h-4 w-4" />
               Silence Buzzer
             </Button>
@@ -136,10 +131,10 @@ export const LiveMonitoringPage: React.FC = () => {
       {/* Prominent Status Strip */}
       <div className={`rounded-xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 ${bannerTone}`}>
         <div className="flex items-center gap-3">
-          {evaluation.status === 'SAFE' && <ShieldCheck className="h-7 w-7 text-emerald-400 shrink-0" />}
-          {evaluation.status === 'WARNING' && <AlertTriangle className="h-7 w-7 text-amber-400 shrink-0" />}
-          {evaluation.status === 'CRITICAL' && <AlertOctagon className="h-7 w-7 text-red-400 shrink-0" />}
-          {evaluation.status === 'SENSOR_ERROR' && <WifiOff className="h-7 w-7 text-slate-400 shrink-0" />}
+          {evaluation.status === 'SAFE' && <ShieldCheck className="h-7 w-7 text-emerald-600 dark:text-emerald-400 shrink-0" />}
+          {evaluation.status === 'WARNING' && <AlertTriangle className="h-7 w-7 text-amber-600 dark:text-amber-400 shrink-0" />}
+          {evaluation.status === 'CRITICAL' && <AlertOctagon className="h-7 w-7 text-red-600 dark:text-red-400 shrink-0" />}
+          {evaluation.status === 'SENSOR_ERROR' && <WifiOff className="h-7 w-7 text-slate-500 dark:text-slate-400 shrink-0" />}
           <div>
             <p className="text-lg font-bold font-display">{evaluation.headline}</p>
             <p className="text-xs opacity-90 mt-0.5">{evaluation.driverAction}</p>
@@ -149,11 +144,15 @@ export const LiveMonitoringPage: React.FC = () => {
         <div className="flex items-center gap-6 shrink-0 font-mono text-xs tabular-nums">
           <div>
             <p className="opacity-70">MEDICINE</p>
-            <p className="font-semibold text-white text-sm">{activeMedicine?.medicine_name ?? '—'}</p>
+            <p className="font-semibold text-[var(--mt-text)] text-sm">{activeMedicine?.medicine_name ?? '—'}</p>
           </div>
           <div>
             <p className="opacity-70">EXCURSION TIMER</p>
-            <p className={`font-bold text-lg ${excursionSummary.activeExcursion ? 'text-red-300' : 'text-white'}`}>
+            <p
+              className={`font-bold text-lg ${
+                excursionSummary.activeExcursion ? 'text-red-600 dark:text-red-300' : 'text-[var(--mt-text)]'
+              }`}
+            >
               {formatDuration(
                 excursionSummary.activeExcursion
                   ? excursionSummary.activeExcursion.duration_seconds
@@ -166,8 +165,7 @@ export const LiveMonitoringPage: React.FC = () => {
 
       {/* Main Telemetry Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Left: Oversized Gauge + Hardware LED/Buzzer States */}
-        <Card className="lg:col-span-5 flex flex-col justify-between bg-gradient-to-b from-[#0D1D3A] to-[#0B162B]">
+        <Card className="lg:col-span-5 flex flex-col justify-between">
           <CardHeader className="pb-2">
             <CardTitle>Live Sensor Readout</CardTitle>
           </CardHeader>
@@ -183,77 +181,91 @@ export const LiveMonitoringPage: React.FC = () => {
               />
             </div>
 
-            {/* Threshold Matrix */}
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
-                <p className="text-slate-400">Safe Range</p>
-                <p className="font-mono font-semibold text-emerald-400 mt-1 tabular-nums">
+              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                <p className="text-[var(--mt-text-subtle)]">Safe Range</p>
+                <p className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
                   {activeMedicine
                     ? `${activeMedicine.min_temperature.toFixed(1)}–${activeMedicine.max_temperature.toFixed(1)}°C`
                     : '—'}
                 </p>
               </div>
-              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
-                <p className="text-slate-400">Warning Band</p>
-                <p className="font-mono font-semibold text-amber-400 mt-1 tabular-nums">
+              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                <p className="text-[var(--mt-text-subtle)]">Warning Band</p>
+                <p className="font-mono font-semibold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
                   ≤{evaluation.lowWarningThreshold.toFixed(1)} / ≥{evaluation.highWarningThreshold.toFixed(1)}
                 </p>
               </div>
-              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5">
-                <p className="text-slate-400">Last Seen</p>
-                <p className="font-mono font-semibold text-slate-200 mt-1 tabular-nums">
+              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5">
+                <p className="text-[var(--mt-text-subtle)]">Last Seen</p>
+                <p className="font-mono font-semibold text-[var(--mt-text)] mt-1 tabular-nums">
                   {activeDevice?.last_seen ? formatISTTime(activeDevice.last_seen) : 'Never'}
                 </p>
               </div>
             </div>
 
-            {/* ESP32 Hardware Indicators: Sensor, Buzzer, Red LED, Green LED */}
-            <div className="pt-3 border-t border-[#1E3356] grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5 flex flex-col items-center gap-1">
-                <Cpu className={`h-4 w-4 ${activeDevice?.sensor_connected ? 'text-cyan-400' : 'text-slate-500'}`} />
-                <span className="text-slate-400">Probe</span>
-                <span className="font-mono font-semibold text-slate-100">
+            <div className="pt-3 border-t border-[var(--mt-border)] grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5 flex flex-col items-center gap-1">
+                <Cpu
+                  className={`h-4 w-4 ${
+                    activeDevice?.sensor_connected ? 'text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
+                  }`}
+                />
+                <span className="text-[var(--mt-text-subtle)]">Probe</span>
+                <span className="font-mono font-semibold text-[var(--mt-text)]">
                   {activeDevice?.sensor_connected ? 'OK' : 'FAULT'}
                 </span>
               </div>
 
-              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5 flex flex-col items-center gap-1">
+              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5 flex flex-col items-center gap-1">
                 {activeDevice?.buzzer_active ? (
-                  <Volume2 className="h-4 w-4 text-red-400" />
+                  <Volume2 className="h-4 w-4 text-red-500" />
                 ) : (
-                  <Bell className="h-4 w-4 text-slate-500" />
+                  <Bell className="h-4 w-4 text-[var(--mt-text-subtle)]" />
                 )}
-                <span className="text-slate-400">Buzzer</span>
-                <span className={`font-mono font-semibold ${activeDevice?.buzzer_active ? 'text-red-400' : 'text-slate-300'}`}>
+                <span className="text-[var(--mt-text-subtle)]">Buzzer</span>
+                <span
+                  className={`font-mono font-semibold ${
+                    activeDevice?.buzzer_active ? 'text-red-600 dark:text-red-400' : 'text-[var(--mt-text-muted)]'
+                  }`}
+                >
                   {activeDevice?.buzzer_active ? 'ACTIVE' : 'OFF'}
                 </span>
               </div>
 
-              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5 flex flex-col items-center gap-1">
+              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5 flex flex-col items-center gap-1">
                 <span
                   className={`h-3.5 w-3.5 rounded-full border ${
                     activeDevice?.red_led_active
                       ? 'bg-red-500 border-red-300 shadow-[0_0_12px_rgba(239,68,68,0.9)]'
-                      : 'bg-red-950/50 border-red-900'
+                      : 'bg-red-200 dark:bg-red-950/50 border-red-300 dark:border-red-900'
                   }`}
                 />
-                <span className="text-slate-400">Red LED</span>
-                <span className={`font-mono font-semibold ${activeDevice?.red_led_active ? 'text-red-400' : 'text-slate-400'}`}>
+                <span className="text-[var(--mt-text-subtle)]">Red LED</span>
+                <span
+                  className={`font-mono font-semibold ${
+                    activeDevice?.red_led_active ? 'text-red-600 dark:text-red-400' : 'text-[var(--mt-text-subtle)]'
+                  }`}
+                >
                   {activeDevice?.red_led_active ? 'ON' : 'OFF'}
                 </span>
               </div>
 
-              <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-2.5 flex flex-col items-center gap-1">
+              <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-2.5 flex flex-col items-center gap-1">
                 <span
                   className={`h-3.5 w-3.5 rounded-full border ${
                     activeDevice?.green_led_active
-                      ? 'bg-emerald-400 border-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.85)]'
-                      : 'bg-emerald-950/50 border-emerald-900'
+                      ? 'bg-emerald-500 border-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.85)]'
+                      : 'bg-emerald-200 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-900'
                   }`}
                 />
-                <span className="text-slate-400">Green LED</span>
+                <span className="text-[var(--mt-text-subtle)]">Green LED</span>
                 <span
-                  className={`font-mono font-semibold ${activeDevice?.green_led_active ? 'text-emerald-400' : 'text-slate-400'}`}
+                  className={`font-mono font-semibold ${
+                    activeDevice?.green_led_active
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-[var(--mt-text-subtle)]'
+                  }`}
                 >
                   {activeDevice?.green_led_active ? 'ON' : 'OFF'}
                 </span>
@@ -262,13 +274,12 @@ export const LiveMonitoringPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Right: Live High-Density Stream Chart */}
         <Card className="lg:col-span-7 flex flex-col">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between gap-2">
               <CardTitle>Live Thermal Stream</CardTitle>
-              <span className="text-xs font-mono text-slate-400 flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="text-xs font-mono text-[var(--mt-text-subtle)] flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-[var(--mt-accent-text)]" />
                 {activeReadings.length} samples logged
               </span>
             </div>

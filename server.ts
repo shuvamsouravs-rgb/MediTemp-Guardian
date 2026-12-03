@@ -138,21 +138,27 @@ app.get('/api/auth/catalog', (_req, res) => {
   res.json(store.getLoginCatalog());
 });
 
+function serializeUserSession(user: NonNullable<ReturnType<MediTempStore['getUserById']>>) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    phone: user.phone,
+    assigned_state: user.assigned_state,
+    organization_id: user.organization_id,
+    must_change_password: Boolean(user.must_change_password),
+    theme_preference: user.theme_preference || 'system',
+  };
+}
+
 app.get('/api/auth/me', (req, res) => {
   const session = requireAuth(req, res);
   if (!session) return;
   const user = store.getUserById(session.userId);
   if (!user) return res.status(401).json({ error: 'Account no longer active' });
   return res.json({
-    session: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      phone: user.phone,
-      assigned_state: user.assigned_state,
-      organization_id: user.organization_id,
-    },
+    session: serializeUserSession(user),
   });
 });
 
@@ -174,16 +180,67 @@ app.post('/api/auth/login', (req, res) => {
   });
   return res.json({
     token,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      phone: user.phone,
-      assigned_state: user.assigned_state,
-      organization_id: user.organization_id,
-    },
+    user: serializeUserSession(user),
   });
+});
+
+app.post('/api/auth/change-password', (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  const { current_password, new_password } = req.body ?? {};
+  if (typeof new_password !== 'string' || new_password.length < 8) {
+    return res.status(400).json({ error: 'New password must be at least 8 characters' });
+  }
+  const result = store.changeUserPassword(
+    session.userId,
+    typeof current_password === 'string' ? current_password : null,
+    new_password
+  );
+  if (!result.ok || !result.user) {
+    return res.status(400).json({ error: result.error || 'Unable to update password' });
+  }
+  return res.json({
+    ok: true,
+    user: serializeUserSession(result.user),
+  });
+});
+
+app.post('/api/auth/setup-with-token', (req, res) => {
+  const { token, new_password } = req.body ?? {};
+  if (typeof token !== 'string' || !token.trim()) {
+    return res.status(400).json({ error: 'Setup token is required' });
+  }
+  if (typeof new_password !== 'string' || new_password.length < 8) {
+    return res.status(400).json({ error: 'New password must be at least 8 characters' });
+  }
+  const result = store.completeSetupWithToken(token, new_password);
+  if (!result.ok || !result.user) {
+    return res.status(400).json({ error: result.error || 'Invalid or expired setup link' });
+  }
+  const sessionToken = signSessionToken({
+    userId: result.user.id,
+    email: result.user.email,
+    name: result.user.name,
+    role: result.user.role,
+    organizationId: result.user.organization_id,
+  });
+  return res.json({
+    ok: true,
+    token: sessionToken,
+    user: serializeUserSession(result.user),
+  });
+});
+
+app.post('/api/auth/preferences', (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  const { theme_preference } = req.body ?? {};
+  if (theme_preference !== 'light' && theme_preference !== 'dark' && theme_preference !== 'system') {
+    return res.status(400).json({ error: 'Invalid theme_preference value' });
+  }
+  const user = store.setUserThemePreference(session.userId, theme_preference);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  return res.json({ ok: true, theme_preference: user.theme_preference });
 });
 
 app.post('/api/auth/demo-login', (_req, res) => {
@@ -210,15 +267,7 @@ app.post('/api/auth/claim-admin', (req, res) => {
   });
   return res.json({
     token,
-    user: {
-      id: adminUser.id,
-      name: adminUser.name,
-      email: adminUser.email,
-      role: adminUser.role,
-      phone: adminUser.phone,
-      assigned_state: adminUser.assigned_state,
-      organization_id: adminUser.organization_id,
-    },
+    user: serializeUserSession(adminUser),
   });
 });
 
@@ -230,6 +279,8 @@ app.post('/api/esp32/telemetry', (req, res) => {
   const {
     device_id,
     shipment_id,
+    selected_shipment_code,
+    medicine_id,
     temperature,
     sensor_connected,
     timestamp,
@@ -237,6 +288,9 @@ app.post('/api/esp32/telemetry', (req, res) => {
     wifi_status,
     wifi_rssi,
     firmware_version,
+    oled_status,
+    network_status,
+    gps_timestamp,
     gps,
     alarm,
   } = req.body ?? {};
@@ -285,6 +339,13 @@ app.post('/api/esp32/telemetry', (req, res) => {
         }
       : undefined;
 
+  const resolvedShipmentKey =
+    typeof shipment_id === 'string' && shipment_id.trim()
+      ? shipment_id.trim()
+      : typeof selected_shipment_code === 'string' && selected_shipment_code.trim()
+      ? selected_shipment_code.trim()
+      : undefined;
+
   try {
     if (store.getPublicState().settings.operation_mode === 'DEMO') {
       store.updateSettings({ operation_mode: 'LIVE_IOT', demo_auto_drift: false });
@@ -292,7 +353,8 @@ app.post('/api/esp32/telemetry', (req, res) => {
 
     const result = store.ingestTelemetry({
       deviceId: device.id,
-      shipmentId: typeof shipment_id === 'string' ? shipment_id.trim() : undefined,
+      shipmentId: resolvedShipmentKey,
+      medicineId: typeof medicine_id === 'string' && medicine_id.trim() ? medicine_id.trim() : undefined,
       temperature: parsedTemp,
       sensorConnected: parsedSensorConnected,
       isSimulated: false,
@@ -300,6 +362,9 @@ app.post('/api/esp32/telemetry', (req, res) => {
       wifiStatus: typeof wifi_status === 'string' ? wifi_status.slice(0, 64) : 'Connected (4G/Wi-Fi)',
       wifiRssi: typeof wifi_rssi === 'number' && Number.isFinite(wifi_rssi) ? wifi_rssi : undefined,
       firmwareVersion: typeof firmware_version === 'string' ? firmware_version.slice(0, 32) : undefined,
+      oledStatus: typeof oled_status === 'string' ? oled_status.slice(0, 80) : undefined,
+      networkStatus: typeof network_status === 'string' ? network_status.slice(0, 80) : undefined,
+      gpsTimestamp: typeof gps_timestamp === 'string' ? gps_timestamp : undefined,
       timestamp: typeof timestamp === 'string' ? timestamp : undefined,
       gps: parsedGps,
       alarmAckFromDevice: Boolean(alarm && typeof alarm === 'object' && alarm.acknowledged === true),
@@ -390,7 +455,8 @@ app.get('/api/esp32/config', (req, res) => {
     return res.status(401).json({ error: 'Unauthorized device token' });
   }
 
-  const allShipments = store.getPublicState().shipments;
+  const state = store.getPublicState();
+  const allShipments = state.shipments;
   const shipment =
     allShipments.find(
       (s) => s.device_id === dev.id && (s.status === 'In Transit' || s.status === 'Alert')
@@ -398,7 +464,6 @@ app.get('/api/esp32/config', (req, res) => {
     allShipments.find((s) => s.device_id === dev.id) ||
     store.getActiveShipment();
   const medicine = shipment ? store.getMedicine(shipment.medicine_id) : undefined;
-  const state = store.getPublicState();
 
   return res.json({
     ok: true,
@@ -414,6 +479,22 @@ app.get('/api/esp32/config', (req, res) => {
           warning_margin: medicine.warning_margin,
         }
       : null,
+    shipments: allShipments
+      .filter((s) => s.status === 'In Transit' || s.status === 'Alert' || s.status === 'Scheduled')
+      .slice(0, 12)
+      .map((s) => ({
+        id: s.id,
+        shipment_code: s.shipment_code,
+        medicine_id: s.medicine_id,
+        status: s.status,
+      })),
+    medicines: state.medicines.map((m) => ({
+      id: m.id,
+      name: m.medicine_name,
+      min_temperature: m.min_temperature,
+      max_temperature: m.max_temperature,
+      warning_margin: m.warning_margin,
+    })),
     stale_timeout_seconds: state.settings.stale_timeout_seconds,
     gps_update_interval_seconds: state.settings.gps_update_interval_seconds ?? 10,
     alarm_repeat_interval_seconds: state.settings.alarm_repeat_interval_seconds ?? 20,
@@ -426,7 +507,7 @@ app.get('/api/esp32/config', (req, res) => {
 });
 
 app.post('/api/esp32/alert', (req, res) => {
-  const { device_id, temperature, sensor_connected, gps } = req.body ?? {};
+  const { device_id, shipment_id, medicine_id, oled_status, network_status, gps_timestamp, temperature, sensor_connected, gps } = req.body ?? {};
   if (typeof device_id !== 'string' || !device_id.trim()) {
     return res.status(400).json({ error: 'Missing device_id' });
   }
@@ -441,9 +522,14 @@ app.post('/api/esp32/alert', (req, res) => {
   const numTemp = temperature === null || temperature === undefined ? null : Number(temperature);
   const result = store.ingestTelemetry({
     deviceId: dev.id,
+    shipmentId: typeof shipment_id === 'string' ? shipment_id.trim() : undefined,
+    medicineId: typeof medicine_id === 'string' ? medicine_id.trim() : undefined,
     temperature: numTemp !== null && Number.isFinite(numTemp) ? numTemp : null,
     sensorConnected: sensor_connected !== false,
     isSimulated: false,
+    oledStatus: typeof oled_status === 'string' ? oled_status.slice(0, 80) : undefined,
+    networkStatus: typeof network_status === 'string' ? network_status.slice(0, 80) : undefined,
+    gpsTimestamp: typeof gps_timestamp === 'string' ? gps_timestamp : undefined,
     gps: gps && typeof gps === 'object' ? gps : undefined,
   });
 
@@ -588,12 +674,28 @@ app.post('/api/offline/sync', (req, res) => {
   return res.json({ ok: true, syncedAcks, syncedIssues });
 });
 
-// Medicine CRUD (Organization Admin only — drivers and authority cannot modify medicine profile thresholds)
+// Medicine CRUD (Authority and Organization Admin can manage medicine profiles; drivers are read-only)
 app.post('/api/medicines', (req, res) => {
-  const session = requireAdmin(req, res);
+  const session = requireAuthority(req, res);
   if (!session) return;
-  const { medicine_name, category, min_temperature, max_temperature, warning_margin, storage_notes, reference_info } =
-    req.body ?? {};
+  const {
+    medicine_name,
+    category,
+    recommended_range,
+    min_temperature,
+    max_temperature,
+    warning_margin,
+    freeze_sensitivity,
+    heat_sensitivity,
+    light_sensitivity,
+    storage_notes,
+    transportation_instructions,
+    precautions,
+    excursion_allowance_notes,
+    bulk_storage_notes,
+    reference_info,
+    needs_verification_warning,
+  } = req.body ?? {};
 
   const minT = Number(min_temperature);
   const maxT = Number(max_temperature);
@@ -612,21 +714,36 @@ app.post('/api/medicines', (req, res) => {
   const created = store.addMedicine({
     medicine_name: medicine_name.trim().slice(0, 120),
     category: typeof category === 'string' && category.trim() ? category.trim().slice(0, 80) : 'Custom Pharmaceutical',
+    recommended_range:
+      typeof recommended_range === 'string' && recommended_range.trim()
+        ? recommended_range.trim().slice(0, 80)
+        : `${minT.toFixed(1)}°C to ${maxT.toFixed(1)}°C`,
     min_temperature: Number(minT.toFixed(1)),
     max_temperature: Number(maxT.toFixed(1)),
     warning_margin: Number(margin.toFixed(1)),
-    storage_notes: typeof storage_notes === 'string' ? storage_notes.slice(0, 500) : '',
+    freeze_sensitivity: typeof freeze_sensitivity === 'boolean' ? freeze_sensitivity : minT >= 0,
+    heat_sensitivity: typeof heat_sensitivity === 'boolean' ? heat_sensitivity : true,
+    light_sensitivity: typeof light_sensitivity === 'boolean' ? light_sensitivity : false,
+    storage_notes: typeof storage_notes === 'string' ? storage_notes.slice(0, 800) : '',
+    transportation_instructions:
+      typeof transportation_instructions === 'string' ? transportation_instructions.slice(0, 800) : '',
+    precautions: typeof precautions === 'string' ? precautions.slice(0, 800) : '',
+    excursion_allowance_notes:
+      typeof excursion_allowance_notes === 'string' ? excursion_allowance_notes.slice(0, 800) : '',
+    bulk_storage_notes: typeof bulk_storage_notes === 'string' ? bulk_storage_notes.slice(0, 600) : '',
     reference_info:
       typeof reference_info === 'string' && reference_info.trim()
-        ? reference_info.slice(0, 500)
+        ? reference_info.slice(0, 600)
         : 'User-defined profile. Verify exact limits with product manufacturer documentation.',
+    needs_verification_warning:
+      typeof needs_verification_warning === 'boolean' ? needs_verification_warning : true,
     is_demo_profile: false,
   });
   return res.status(201).json(created);
 });
 
 app.put('/api/medicines/:id', (req, res) => {
-  const session = requireAdmin(req, res);
+  const session = requireAuthority(req, res);
   if (!session) return;
   const { id } = req.params;
   const body = req.body ?? {};
@@ -647,17 +764,40 @@ app.put('/api/medicines/:id', (req, res) => {
   const updated = store.updateMedicine(id, {
     medicine_name: typeof body.medicine_name === 'string' ? body.medicine_name.trim().slice(0, 120) : existing.medicine_name,
     category: typeof body.category === 'string' ? body.category.trim().slice(0, 80) : existing.category,
+    recommended_range:
+      typeof body.recommended_range === 'string' ? body.recommended_range.trim().slice(0, 80) : existing.recommended_range,
     min_temperature: Number(minT.toFixed(1)),
     max_temperature: Number(maxT.toFixed(1)),
     warning_margin: Number(margin.toFixed(1)),
-    storage_notes: typeof body.storage_notes === 'string' ? body.storage_notes.slice(0, 500) : existing.storage_notes,
-    reference_info: typeof body.reference_info === 'string' ? body.reference_info.slice(0, 500) : existing.reference_info,
+    freeze_sensitivity:
+      typeof body.freeze_sensitivity === 'boolean' ? body.freeze_sensitivity : existing.freeze_sensitivity,
+    heat_sensitivity:
+      typeof body.heat_sensitivity === 'boolean' ? body.heat_sensitivity : existing.heat_sensitivity,
+    light_sensitivity:
+      typeof body.light_sensitivity === 'boolean' ? body.light_sensitivity : existing.light_sensitivity,
+    storage_notes: typeof body.storage_notes === 'string' ? body.storage_notes.slice(0, 800) : existing.storage_notes,
+    transportation_instructions:
+      typeof body.transportation_instructions === 'string'
+        ? body.transportation_instructions.slice(0, 800)
+        : existing.transportation_instructions,
+    precautions: typeof body.precautions === 'string' ? body.precautions.slice(0, 800) : existing.precautions,
+    excursion_allowance_notes:
+      typeof body.excursion_allowance_notes === 'string'
+        ? body.excursion_allowance_notes.slice(0, 800)
+        : existing.excursion_allowance_notes,
+    bulk_storage_notes:
+      typeof body.bulk_storage_notes === 'string' ? body.bulk_storage_notes.slice(0, 600) : existing.bulk_storage_notes,
+    reference_info: typeof body.reference_info === 'string' ? body.reference_info.slice(0, 600) : existing.reference_info,
+    needs_verification_warning:
+      typeof body.needs_verification_warning === 'boolean'
+        ? body.needs_verification_warning
+        : existing.needs_verification_warning,
   });
   return res.json(updated);
 });
 
 app.delete('/api/medicines/:id', (req, res) => {
-  const session = requireAdmin(req, res);
+  const session = requireAuthority(req, res);
   if (!session) return;
   const result = store.deleteMedicine(req.params.id);
   if (!result.ok) return res.status(400).json({ error: result.error });
@@ -920,13 +1060,91 @@ app.post('/api/users', (req, res) => {
 app.put('/api/users/:id/password', (req, res) => {
   const session = requireAdmin(req, res);
   if (!session) return;
-  const { password } = req.body ?? {};
-  if (typeof password !== 'string' || password.length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  const { password, require_change } = req.body ?? {};
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters' });
   }
-  const updated = store.setUserPassword(req.params.id, password);
+  const updated = store.setUserPassword(req.params.id, password, require_change !== false);
   if (!updated) return res.status(404).json({ error: 'User not found' });
-  return res.json({ ok: true, id: updated.id, email: updated.email });
+  return res.json({
+    ok: true,
+    id: updated.id,
+    email: updated.email,
+    must_change_password: Boolean(updated.must_change_password),
+  });
+});
+
+app.post('/api/users/:id/setup-token', (req, res) => {
+  const session = requireAdmin(req, res);
+  if (!session) return;
+  const issued = store.issueSetupToken(req.params.id, session.name);
+  if (!issued) return res.status(404).json({ error: 'User not found' });
+  return res.json({
+    ok: true,
+    token: issued.rawToken,
+    expires_at: issued.expiresAt,
+    email: issued.user.email,
+  });
+});
+
+// Google Maps server-side configuration check & geocoding proxy (Eastern & Northeast India biased)
+app.get('/api/maps/config-status', (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  const browserKey = process.env.VITE_GOOGLE_MAPS_API_KEY?.trim() || '';
+  const serverKey = process.env.GOOGLE_MAPS_SERVER_API_KEY?.trim() || browserKey;
+  const mapId = process.env.VITE_GOOGLE_MAPS_MAP_ID?.trim() || 'DEMO_MAP_ID';
+  return res.json({
+    browser_key_configured: Boolean(browserKey),
+    server_key_configured: Boolean(serverKey),
+    map_id: mapId,
+  });
+});
+
+app.post('/api/maps/geocode', async (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  const { address } = req.body ?? {};
+  if (typeof address !== 'string' || !address.trim()) {
+    return res.status(400).json({ error: 'Address is required for geocoding' });
+  }
+  const serverKey = process.env.GOOGLE_MAPS_SERVER_API_KEY?.trim() || process.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
+  if (!serverKey) {
+    return res.status(503).json({ error: 'Google Maps Geocoding API key is not configured on the server.' });
+  }
+  try {
+    const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+    url.searchParams.set('address', address.trim());
+    url.searchParams.set('region', 'in');
+    url.searchParams.set('components', 'country:IN');
+    url.searchParams.set('key', serverKey);
+
+    const resp = await fetch(url.toString());
+    if (!resp.ok) {
+      return res.status(502).json({ error: `Geocoding upstream error (${resp.status})` });
+    }
+    const data = (await resp.json()) as {
+      status?: string;
+      error_message?: string;
+      results?: Array<{
+        formatted_address?: string;
+        geometry?: { location?: { lat: number; lng: number } };
+      }>;
+    };
+    if (data.status !== 'OK' || !data.results?.length) {
+      return res.status(404).json({
+        error: data.error_message || `No matching Indian location found (${data.status || 'ZERO_RESULTS'})`,
+      });
+    }
+    const top = data.results[0];
+    return res.json({
+      formatted_address: top.formatted_address,
+      latitude: top.geometry?.location?.lat ?? null,
+      longitude: top.geometry?.location?.lng ?? null,
+    });
+  } catch (err) {
+    return res.status(502).json({ error: err instanceof Error ? err.message : 'Geocoding request failed' });
+  }
 });
 
 // Settings (Admin & Authority for operational settings; Admin for system security)
@@ -967,6 +1185,9 @@ app.put('/api/settings', (req, res) => {
   }
   if (typeof body.demo_auto_drift === 'boolean') {
     patch.demo_auto_drift = body.demo_auto_drift;
+  }
+  if (body.theme_preference === 'light' || body.theme_preference === 'dark' || body.theme_preference === 'system') {
+    patch.theme_preference = body.theme_preference;
   }
   if (typeof body.local_network_url === 'string' && body.local_network_url.trim()) {
     patch.local_network_url = body.local_network_url.trim().slice(0, 160);

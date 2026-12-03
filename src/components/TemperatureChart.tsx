@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { MedicineProfile, TemperatureReading } from '@/shared/safety';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
+import { useTheme } from '@/src/context/ThemeContext';
 
 interface TemperatureChartProps {
   readings: TemperatureReading[];
@@ -29,6 +30,17 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
   showTimeFilter = true,
 }) => {
   const [range, setRange] = useState<TimeRange>('6H');
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === 'dark';
+
+  const lineColor = isDark ? '#A855F7' : '#0284C7';
+  const activeDotFill = isDark ? '#C084FC' : '#06B6D4';
+  const activeDotStroke = isDark ? '#07091B' : '#FFFFFF';
+  const gridColor = isDark ? '#25224D' : '#D8E7F8';
+  const axisTickColor = isDark ? '#94A3B8' : '#475569';
+  const tooltipBg = isDark ? '#10122E' : '#FFFFFF';
+  const tooltipBorder = isDark ? '#473E8F' : '#C7DDF6';
+  const tooltipText = isDark ? '#F1F5F9' : '#0B1E3B';
 
   const minTemp = medicine?.min_temperature ?? 2.0;
   const maxTemp = medicine?.max_temperature ?? 8.0;
@@ -83,17 +95,17 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
     <div className="w-full">
       {showTimeFilter && (
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--mt-text-muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 bg-cyan-400 inline-block" />
+              <span className="h-0.5 w-4 inline-block" style={{ backgroundColor: lineColor }} />
               Measured Temp
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 border-t border-dashed border-red-400 inline-block" />
+              <span className="h-0.5 w-4 border-t border-dashed border-red-500 inline-block" />
               Critical Limits ({minTemp.toFixed(1)}°C / {maxTemp.toFixed(1)}°C)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 border-t border-dotted border-amber-400 inline-block" />
+              <span className="h-0.5 w-4 border-t border-dotted border-amber-500 inline-block" />
               Warning Thresholds
             </span>
           </div>
@@ -111,10 +123,10 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
       {filteredData.length === 0 ? (
         <div
           style={{ height }}
-          className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#1E3356] bg-[#071021] text-sm text-slate-400"
+          className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[var(--mt-border)] bg-[var(--mt-surface-alt)] text-sm text-[var(--mt-text-muted)]"
         >
-          <p className="font-medium text-slate-300">No temperature readings recorded in this window</p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="font-medium text-[var(--mt-text)]">No temperature readings recorded in this window</p>
+          <p className="text-xs text-[var(--mt-text-subtle)] mt-1">
             Switch time filter or wait for incoming ESP32 / demo telemetry packets.
           </p>
         </div>
@@ -122,28 +134,29 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
         <div style={{ width: '100%', height }}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={filteredData} margin={{ top: 10, right: 16, left: -8, bottom: 4 }}>
-              <CartesianGrid stroke="#162947" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke={gridColor} strokeDasharray="3 3" vertical={false} />
               <XAxis
                 dataKey="shortTime"
-                stroke="#64748B"
-                tick={{ fill: '#94A3B8', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                stroke={axisTickColor}
+                tick={{ fill: axisTickColor, fontSize: 11, fontFamily: 'JetBrains Mono' }}
                 minTickGap={28}
               />
               <YAxis
                 domain={yBounds}
-                stroke="#64748B"
-                tick={{ fill: '#94A3B8', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                stroke={axisTickColor}
+                tick={{ fill: axisTickColor, fontSize: 11, fontFamily: 'JetBrains Mono' }}
                 tickFormatter={(val: number) => `${val}°`}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#071021',
-                  borderColor: '#1E3356',
+                  backgroundColor: tooltipBg,
+                  borderColor: tooltipBorder,
                   borderRadius: '8px',
                   fontSize: '12px',
-                  color: '#E2E8F0',
+                  color: tooltipText,
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
                 }}
-                labelStyle={{ color: '#94A3B8', fontFamily: 'JetBrains Mono', marginBottom: '4px' }}
+                labelStyle={{ color: axisTickColor, fontFamily: 'JetBrains Mono', marginBottom: '4px' }}
                 formatter={(value: unknown) => {
                   const num = typeof value === 'number' ? `${value.toFixed(1)} °C` : 'Sensor Error';
                   return [num, 'Temperature'];
@@ -156,7 +169,7 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
               />
 
               {/* Subtle safe corridor shading */}
-              <ReferenceArea y1={minTemp} y2={maxTemp} fill="#10B981" fillOpacity={0.05} />
+              <ReferenceArea y1={minTemp} y2={maxTemp} fill="#10B981" fillOpacity={isDark ? 0.06 : 0.08} />
 
               {/* Critical Min / Max limits */}
               <ReferenceLine
@@ -164,14 +177,24 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
                 stroke="#EF4444"
                 strokeDasharray="5 4"
                 strokeWidth={1.5}
-                label={{ value: `Max ${maxTemp.toFixed(1)}°C`, position: 'insideTopRight', fill: '#F87171', fontSize: 10 }}
+                label={{
+                  value: `Max ${maxTemp.toFixed(1)}°C`,
+                  position: 'insideTopRight',
+                  fill: isDark ? '#F87171' : '#DC2626',
+                  fontSize: 10,
+                }}
               />
               <ReferenceLine
                 y={minTemp}
                 stroke="#EF4444"
                 strokeDasharray="5 4"
                 strokeWidth={1.5}
-                label={{ value: `Min ${minTemp.toFixed(1)}°C`, position: 'insideBottomRight', fill: '#F87171', fontSize: 10 }}
+                label={{
+                  value: `Min ${minTemp.toFixed(1)}°C`,
+                  position: 'insideBottomRight',
+                  fill: isDark ? '#F87171' : '#DC2626',
+                  fontSize: 10,
+                }}
               />
 
               {/* Warning margin lines */}
@@ -181,10 +204,10 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
               <Line
                 type="monotone"
                 dataKey="temperature"
-                stroke="#06B6D4"
-                strokeWidth={2.5}
+                stroke={lineColor}
+                strokeWidth={2.7}
                 dot={false}
-                activeDot={{ r: 5, fill: '#22D3EE', stroke: '#060D1A', strokeWidth: 2 }}
+                activeDot={{ r: 5, fill: activeDotFill, stroke: activeDotStroke, strokeWidth: 2 }}
                 connectNulls={false}
                 isAnimationActive={false}
               />

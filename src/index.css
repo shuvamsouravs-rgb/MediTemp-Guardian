@@ -6,12 +6,71 @@
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* LIGHT MODE — Medical Ice-Blue & White Cold-Chain Palette */
+    --mt-bg: #F3F8FF;
+    --mt-bg-radial: radial-gradient(circle at 12% 0%, rgba(14, 165, 233, 0.14), transparent 44%), radial-gradient(circle at 92% 8%, rgba(6, 182, 212, 0.11), transparent 40%), linear-gradient(180deg, #F8FBFF 0%, #EEF6FF 100%);
+    --mt-surface: rgba(255, 255, 255, 0.88);
+    --mt-surface-solid: #FFFFFF;
+    --mt-surface-alt: #EAF3FE;
+    --mt-surface-hover: #E0EEFD;
+    --mt-border: #C7DDF6;
+    --mt-border-strong: #9EC5EF;
+    --mt-text: #0B1E3B;
+    --mt-text-muted: #475569;
+    --mt-text-subtle: #64748B;
+    --mt-accent: #0284C7;
+    --mt-accent-2: #06B6D4;
+    --mt-accent-soft: rgba(2, 132, 199, 0.12);
+    --mt-accent-text: #0369A1;
+    --mt-accent-cta: #0284C7;
+    --mt-accent-cta-hover: #0369A1;
+    --mt-accent-cta-text: #FFFFFF;
+    --mt-shadow: 0 12px 32px -12px rgba(2, 132, 199, 0.14), 0 2px 6px rgba(15, 23, 42, 0.04);
+    --mt-glow: 0 0 0 1px rgba(14, 165, 233, 0.15);
+    --mt-chart-line: #0284C7;
+    --mt-chart-grid: #D8E7F8;
+    --mt-scroll-track: #EAF3FE;
+    --mt-scroll-thumb: #9EC5EF;
+    --mt-scroll-thumb-hover: #60A5FA;
+  }
+
+  .dark {
+    /* DARK MODE — Deep Navy & Neon-Violet Cold-Chain AI Telemetry Palette */
+    --mt-bg: #07091B;
+    --mt-bg-radial: radial-gradient(circle at 14% 0%, rgba(139, 92, 246, 0.19), transparent 44%), radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.10), transparent 40%), linear-gradient(180deg, #07091B 0%, #0B0D24 100%);
+    --mt-surface: rgba(16, 18, 46, 0.86);
+    --mt-surface-solid: #10122E;
+    --mt-surface-alt: #0B0D24;
+    --mt-surface-hover: #191C45;
+    --mt-border: #2C285B;
+    --mt-border-strong: #473E8F;
+    --mt-text: #F1F5F9;
+    --mt-text-muted: #94A3B8;
+    --mt-text-subtle: #64748B;
+    --mt-accent: #8B5CF6;
+    --mt-accent-2: #A855F7;
+    --mt-accent-soft: rgba(139, 92, 246, 0.18);
+    --mt-accent-text: #C4B5FD;
+    --mt-accent-cta: #8B5CF6;
+    --mt-accent-cta-hover: #7C3AED;
+    --mt-accent-cta-text: #FFFFFF;
+    --mt-shadow: 0 18px 40px -14px rgba(3, 4, 16, 0.72), 0 0 24px -10px rgba(168, 85, 247, 0.22);
+    --mt-glow: 0 0 24px -6px rgba(139, 92, 246, 0.35);
+    --mt-chart-line: #A855F7;
+    --mt-chart-grid: #25224D;
+    --mt-scroll-track: #07091B;
+    --mt-scroll-thumb: #2C285B;
+    --mt-scroll-thumb-hover: #4C3F99;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #060D1A;
-    color: #E2E8F0;
+    background-color: var(--mt-bg);
+    background-image: var(--mt-bg-radial);
+    background-attachment: fixed;
+    color: var(--mt-text);
+    transition: background-color 200ms ease, color 200ms ease;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -28,68 +87,42 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom subtle scrollbars for dark navy telemetry UI */
+/* Cold-chain geometric frost / telemetry lattice background helper */
+.cold-chain-lattice {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(14, 165, 233, 0.14) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.dark .cold-chain-lattice {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(168, 85, 247, 0.16) 1px, transparent 0);
+}
+
+/* Custom subtle scrollbars matching Light/Dark theme */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #060D1A;
+  background: var(--mt-scroll-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1E3356;
+  background: var(--mt-scroll-thumb);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #2C4A7A;
-}
-
-/* Dark navy Leaflet overrides for Northeast India cold-chain map */
-.leaflet-container {
-  background: #071021;
-  font-family: var(--font-sans);
-}
-
-.leaflet-popup-content-wrapper,
-.leaflet-popup-tip {
-  background: #0B162B !important;
-  color: #E2E8F0 !important;
-  border: 1px solid #1E3356 !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55) !important;
-}
-
-.leaflet-popup-close-button {
-  color: #94A3B8 !important;
-}
-
-.leaflet-control-zoom a {
-  background: #0B162B !important;
-  color: #E2E8F0 !important;
-  border-color: #1E3356 !important;
-}
-
-.leaflet-control-zoom a:hover {
-  background: #122647 !important;
-  color: #22D3EE !important;
-}
-
-.leaflet-control-attribution {
-  background: rgba(6, 13, 26, 0.78) !important;
-  color: #64748B !important;
-  font-size: 10px !important;
-}
-
-.leaflet-control-attribution a {
-  color: #38BDF8 !important;
+  background: var(--mt-scroll-thumb-hover);
 }
 
 /* Print stylesheet for Shipment Temperature Reports */
 @media print {
   body {
     background: #ffffff !important;
+    background-image: none !important;
     color: #0f172a !important;
   }
   .no-print {

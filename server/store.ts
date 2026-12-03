@@ -15,6 +15,7 @@ import {
   ShipmentTimelineEvent,
   SystemSettings,
   TemperatureReading,
+  ThemePreference,
   UserRole,
   evaluateTemperatureSafety,
   isAuthorityRole,
@@ -32,6 +33,18 @@ export interface UserProfile {
   phone: string;
   assigned_state?: string;
   password_hash?: string | null;
+  must_change_password?: boolean;
+  theme_preference?: ThemePreference;
+  created_at: string;
+}
+
+export interface SetupTokenRecord {
+  id: string;
+  user_id: string;
+  token_hash: string;
+  expires_at: string;
+  used_at: string | null;
+  created_by: string;
   created_at: string;
 }
 
@@ -50,6 +63,7 @@ export interface PersistedDatabase {
   settings: SystemSettings;
   active_shipment_id: string;
   pending_commands: Record<string, string[]>;
+  setup_tokens?: SetupTokenRecord[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -77,21 +91,27 @@ function createInitialSeed(): PersistedDatabase {
   const vaccineId = 'med-vaccine-demo';
   const biologicId = 'med-biologic-demo';
   const cryoId = 'med-cryo-demo';
+  const hepBId = 'med-hepb';
 
   const device1Id = 'MTG-ESP32-001';
   const device2Id = 'MTG-ESP32-002';
   const device3Id = 'MTG-ESP32-003';
   const device4Id = 'MTG-ESP32-004';
+  const device5Id = 'MTG-ESP32-005';
 
   const driver1Id = 'usr-driver-01';
   const driver2Id = 'usr-driver-02';
   const driver3Id = 'usr-driver-03';
+  const driverAtmanId = 'usr-driver-atman';
   const authorityId = 'usr-authority-01';
+  const authorityAnkitaId = 'usr-auth-ankita';
+  const authorityArpitaId = 'usr-auth-arpita';
   const adminId = 'usr-admin-01';
 
   const activeShipmentId = 'shp-408';
   const shipment2Id = 'shp-410';
   const shipment3Id = 'shp-411';
+  const shipmentOdishaId = 'shp-415';
   const scheduledShipmentId = 'shp-409';
   const completedShipmentId = 'shp-401';
 
@@ -100,6 +120,10 @@ function createInitialSeed(): PersistedDatabase {
 
   const envAdminPass = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
   const adminHash = envAdminPass ? hashPassword(envAdminPass) : null;
+
+  const envDriverPass = process.env.INITIAL_DRIVER_PASSWORD?.trim();
+  const envAuth1Pass = process.env.INITIAL_AUTHORITY1_PASSWORD?.trim();
+  const envAuth2Pass = process.env.INITIAL_AUTHORITY2_PASSWORD?.trim();
 
   // 40 historical readings for active shipment SHP-2026-408 (Guwahati -> Shillong)
   const activeReadings: TemperatureReading[] = [];
@@ -111,6 +135,7 @@ function createInitialSeed(): PersistedDatabase {
       id: `rd-init-${i}`,
       device_id: device1Id,
       shipment_id: activeShipmentId,
+      medicine_id: insulinId,
       temperature: temp,
       status: 'SAFE',
       sensor_connected: true,
@@ -121,29 +146,35 @@ function createInitialSeed(): PersistedDatabase {
 
   // Readings for SHP-2026-410 (Dimapur -> Kohima, warning range approaching upper threshold)
   const shp410Readings: TemperatureReading[] = [
-    { id: 'rd-410-1', device_id: device3Id, shipment_id: shipment2Id, temperature: 5.2, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-1_800_000) },
-    { id: 'rd-410-2', device_id: device3Id, shipment_id: shipment2Id, temperature: 6.4, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-900_000) },
-    { id: 'rd-410-3', device_id: device3Id, shipment_id: shipment2Id, temperature: 7.5, status: 'WARNING', sensor_connected: true, is_simulated: true, recorded_at: iso(-120_000) },
+    { id: 'rd-410-1', device_id: device3Id, shipment_id: shipment2Id, medicine_id: vaccineId, temperature: 5.2, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-1_800_000) },
+    { id: 'rd-410-2', device_id: device3Id, shipment_id: shipment2Id, medicine_id: vaccineId, temperature: 6.4, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-900_000) },
+    { id: 'rd-410-3', device_id: device3Id, shipment_id: shipment2Id, medicine_id: vaccineId, temperature: 7.5, status: 'WARNING', sensor_connected: true, is_simulated: true, recorded_at: iso(-120_000) },
   ];
 
   // Readings for SHP-2026-411 (Silchar -> Aizawl)
   const shp411Readings: TemperatureReading[] = [
-    { id: 'rd-411-1', device_id: device4Id, shipment_id: shipment3Id, temperature: 3.9, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-2_400_000) },
-    { id: 'rd-411-2', device_id: device4Id, shipment_id: shipment3Id, temperature: 4.1, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-600_000) },
+    { id: 'rd-411-1', device_id: device4Id, shipment_id: shipment3Id, medicine_id: biologicId, temperature: 3.9, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-2_400_000) },
+    { id: 'rd-411-2', device_id: device4Id, shipment_id: shipment3Id, medicine_id: biologicId, temperature: 4.1, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-600_000) },
+  ];
+
+  // Readings for SHP-2026-415 (Bhubaneswar -> Cuttack, Odisha)
+  const shp415Readings: TemperatureReading[] = [
+    { id: 'rd-415-1', device_id: device5Id, shipment_id: shipmentOdishaId, medicine_id: hepBId, temperature: 4.4, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-1_500_000) },
+    { id: 'rd-415-2', device_id: device5Id, shipment_id: shipmentOdishaId, medicine_id: hepBId, temperature: 4.6, status: 'SAFE', sensor_connected: true, is_simulated: true, recorded_at: iso(-300_000) },
   ];
 
   // Historical readings for completed shipment SHP-2026-401 (Tezpur -> Itanagar)
   const completedReadings: TemperatureReading[] = [
-    { id: 'rd-401-1', device_id: device2Id, shipment_id: completedShipmentId, temperature: 3.8, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-86_400_000) },
-    { id: 'rd-401-2', device_id: device2Id, shipment_id: completedShipmentId, temperature: 4.5, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-84_600_000) },
-    { id: 'rd-401-3', device_id: device2Id, shipment_id: completedShipmentId, temperature: 5.7, status: 'WARNING', sensor_connected: true, is_simulated: false, recorded_at: iso(-82_800_000) },
-    { id: 'rd-401-4', device_id: device2Id, shipment_id: completedShipmentId, temperature: 6.9, status: 'CRITICAL', sensor_connected: true, is_simulated: false, recorded_at: iso(-82_200_000) },
-    { id: 'rd-401-5', device_id: device2Id, shipment_id: completedShipmentId, temperature: 6.4, status: 'CRITICAL', sensor_connected: true, is_simulated: false, recorded_at: iso(-81_900_000) },
-    { id: 'rd-401-6', device_id: device2Id, shipment_id: completedShipmentId, temperature: 4.9, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-80_400_000) },
-    { id: 'rd-401-7', device_id: device2Id, shipment_id: completedShipmentId, temperature: 4.2, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-78_000_000) },
+    { id: 'rd-401-1', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 3.8, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-86_400_000) },
+    { id: 'rd-401-2', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 4.5, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-84_600_000) },
+    { id: 'rd-401-3', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 5.7, status: 'WARNING', sensor_connected: true, is_simulated: false, recorded_at: iso(-82_800_000) },
+    { id: 'rd-401-4', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 6.9, status: 'CRITICAL', sensor_connected: true, is_simulated: false, recorded_at: iso(-82_200_000) },
+    { id: 'rd-401-5', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 6.4, status: 'CRITICAL', sensor_connected: true, is_simulated: false, recorded_at: iso(-81_900_000) },
+    { id: 'rd-401-6', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 4.9, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-80_400_000) },
+    { id: 'rd-401-7', device_id: device2Id, shipment_id: completedShipmentId, medicine_id: biologicId, temperature: 4.2, status: 'SAFE', sensor_connected: true, is_simulated: false, recorded_at: iso(-78_000_000) },
   ];
 
-  // GPS Trails for active Northeast India routes
+  // GPS Trails for active East & Northeast India routes
   const gpsTrails: GpsTrailPoint[] = [
     // SHP-408: Guwahati -> Nongpoh (NH-6 Mountain Climb toward Shillong)
     { id: 'gps-408-1', shipment_id: activeShipmentId, device_id: device1Id, latitude: 26.1445, longitude: 91.7362, accuracy_m: 6, speed_kmh: 42, heading: 155, gps_fix: true, is_simulated: true, recorded_at: iso(-5_400_000) },
@@ -156,14 +187,17 @@ function createInitialSeed(): PersistedDatabase {
     // SHP-411: Silchar -> Aizawl (NH-306 Mizoram Ridge)
     { id: 'gps-411-1', shipment_id: shipment3Id, device_id: device4Id, latitude: 24.8333, longitude: 92.7789, accuracy_m: 7, speed_kmh: 40, heading: 185, gps_fix: true, is_simulated: true, recorded_at: iso(-4_200_000) },
     { id: 'gps-411-2', shipment_id: shipment3Id, device_id: device4Id, latitude: 24.415, longitude: 92.742, accuracy_m: 10, speed_kmh: 29, heading: 182, gps_fix: true, is_simulated: true, recorded_at: iso(-600_000) },
+    // SHP-415: Bhubaneswar -> Cuttack (NH-16 Odisha Corridor)
+    { id: 'gps-415-1', shipment_id: shipmentOdishaId, device_id: device5Id, latitude: 20.2961, longitude: 85.8245, accuracy_m: 6, speed_kmh: 44, heading: 22, gps_fix: true, is_simulated: true, recorded_at: iso(-1_800_000) },
+    { id: 'gps-415-2', shipment_id: shipmentOdishaId, device_id: device5Id, latitude: 20.382, longitude: 85.854, accuracy_m: 7, speed_kmh: 41, heading: 18, gps_fix: true, is_simulated: true, recorded_at: iso(-120_000) },
   ];
 
   return {
     organizations: [
       {
         id: orgId,
-        name: 'Northeast Pharma Cold-Chain Logistics',
-        code: 'NEPCL-NE8',
+        name: 'East & Northeast Pharma Cold-Chain Logistics',
+        code: 'ENEPCL-12',
         primary_state: 'Assam',
         emergency_hotline: '+91 361 223 4500',
         contact_email: 'control@nepharma.in',
@@ -179,6 +213,8 @@ function createInitialSeed(): PersistedDatabase {
         phone: '+91 98640 21455',
         assigned_state: 'Assam',
         password_hash: null,
+        must_change_password: false,
+        theme_preference: 'dark',
         created_at: iso(-604_800_000),
       },
       {
@@ -190,6 +226,8 @@ function createInitialSeed(): PersistedDatabase {
         phone: '+91 94360 55812',
         assigned_state: 'Nagaland',
         password_hash: null,
+        must_change_password: false,
+        theme_preference: 'dark',
         created_at: iso(-604_800_000),
       },
       {
@@ -201,7 +239,22 @@ function createInitialSeed(): PersistedDatabase {
         phone: '+91 98620 77319',
         assigned_state: 'Mizoram',
         password_hash: null,
+        must_change_password: false,
+        theme_preference: 'dark',
         created_at: iso(-604_800_000),
+      },
+      {
+        id: driverAtmanId,
+        name: 'Atman Acharya',
+        email: 'atmanacharya170@gmail.com',
+        role: 'driver',
+        organization_id: orgId,
+        phone: '+91 99380 64555',
+        assigned_state: 'Odisha',
+        password_hash: envDriverPass ? hashPassword(envDriverPass) : null,
+        must_change_password: true,
+        theme_preference: 'system',
+        created_at: iso(-432_000_000),
       },
       {
         id: authorityId,
@@ -212,7 +265,35 @@ function createInitialSeed(): PersistedDatabase {
         phone: '+91 98640 11200',
         assigned_state: 'Assam',
         password_hash: null,
+        must_change_password: false,
+        theme_preference: 'dark',
         created_at: iso(-1_209_600_000),
+      },
+      {
+        id: authorityAnkitaId,
+        name: 'Ankita',
+        email: 'ankitaanki998@gmail.com',
+        role: 'authority',
+        organization_id: orgId,
+        phone: '+91 89450 95934',
+        assigned_state: 'Odisha',
+        password_hash: envAuth1Pass ? hashPassword(envAuth1Pass) : null,
+        must_change_password: true,
+        theme_preference: 'system',
+        created_at: iso(-432_000_000),
+      },
+      {
+        id: authorityArpitaId,
+        name: 'Arpita Sahu',
+        email: 'arpita.sahu067@gmail.com',
+        role: 'authority',
+        organization_id: orgId,
+        phone: '+91 95562 66485',
+        assigned_state: 'West Bengal',
+        password_hash: envAuth2Pass ? hashPassword(envAuth2Pass) : null,
+        must_change_password: true,
+        theme_preference: 'system',
+        created_at: iso(-432_000_000),
       },
       {
         id: adminId,
@@ -223,55 +304,270 @@ function createInitialSeed(): PersistedDatabase {
         phone: '+91 98640 99001',
         assigned_state: 'Assam',
         password_hash: adminHash,
+        must_change_password: false,
+        theme_preference: 'dark',
         created_at: iso(-1_209_600_000),
       },
     ],
     medicines: [
       {
-        id: insulinId,
-        medicine_name: 'Insulin Glargine (Demo Profile)',
-        category: 'Endocrinology / Biologic',
+        id: hepBId,
+        medicine_name: 'Hepatitis B vaccine',
+        category: 'Immunization / Recombinant Vaccine',
+        recommended_range: '+2.0°C to +8.0°C',
         min_temperature: 2.0,
         max_temperature: 8.0,
         warning_margin: 0.5,
-        storage_notes: 'Keep refrigerated between 2.0°C and 8.0°C during mountain transit. Do not freeze; avoid direct ice-pack contact.',
-        reference_info: 'Demonstration profile only. Actual storage limits must be verified from the product label or manufacturer.',
-        is_demo_profile: true,
+        freeze_sensitivity: true,
+        heat_sensitivity: true,
+        light_sensitivity: false,
+        storage_notes: 'Store strictly between +2.0°C and +8.0°C on middle shelves of ILR/cold box. Never freeze.',
+        transportation_instructions: 'Use conditioned ice packs (sweated to 0°C) with insulating barrier so vials never touch ice surfaces.',
+        precautions: 'Highly freeze-sensitive adsorbed vaccine; irreversible potency loss occurs below 0°C. Perform Shake Test if freezing is suspected.',
+        excursion_allowance_notes: 'Do not freeze under any circumstances. Verify VVM (Vaccine Vial Monitor) stage and QA release before administration after heat excursion.',
+        reference_info: 'WHO / MoHFW Cold-Chain Reference Guidelines — verify batch-specific product insert before dispatch.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
         created_at: iso(-1_000_000_000),
       },
       {
-        id: vaccineId,
-        medicine_name: 'Pentavalent Vaccine (Editable Demo)',
-        category: 'Immunization / Cold Chain',
+        id: 'med-opv',
+        medicine_name: 'OPV (Oral Polio Vaccine)',
+        category: 'Immunization / Live Attenuated Oral',
+        recommended_range: '+2.0°C to +8.0°C (Transit/Clinic) | -25.0°C to -15.0°C (Bulk)',
         min_temperature: 2.0,
         max_temperature: 8.0,
-        warning_margin: 0.6,
-        storage_notes: 'Standard cold-chain vaccine demonstration profile for district immunization supply across NE states.',
-        reference_info: 'Editable demonstration profile. Verify product-specific temperature ranges with manufacturer documentation.',
-        is_demo_profile: true,
+        warning_margin: 0.5,
+        freeze_sensitivity: false,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Maintain +2.0°C to +8.0°C in active cold-chain transport and clinic ILRs. Protect dropper vials from direct light.',
+        transportation_instructions: 'Keep pre-chilled insulated carrier sealed during road stops; check VVM color square continuously in high ambient East India heat.',
+        precautions: 'Most heat-sensitive EPI vaccine. Unlike freeze-sensitive vaccines, OPV withstands freezing in central bulk stores without adjuvant damage.',
+        excursion_allowance_notes: 'Discard immediately if VVM reaches discard point (inner square matches or is darker than outer circle) or post-opening beyond session policy.',
+        bulk_storage_notes: 'Central / Regional Bulk Deep-Freeze Storage: -25.0°C to -15.0°C. Once thawed to +2.0°C to +8.0°C for distribution, do not repeatedly freeze-thaw.',
+        reference_info: 'WHO / MoHFW EPI Cold-Chain Reference — verify active transit vs bulk freezer protocol.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
+        created_at: iso(-990_000_000),
+      },
+      {
+        id: insulinId,
+        medicine_name: 'Insulin',
+        category: 'Endocrinology / Biologic',
+        recommended_range: '+2.0°C to +8.0°C',
+        min_temperature: 2.0,
+        max_temperature: 8.0,
+        warning_margin: 0.5,
+        freeze_sensitivity: true,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Keep unopened insulin vials and cartridges refrigerated between +2.0°C and +8.0°C. Protect from direct light and freezing.',
+        transportation_instructions: 'Use conditioned coolants with separator trays; avoid cabin heaters or engine-bay thermal transfer during highway transit.',
+        precautions: 'Never freeze. Freezing denatures insulin protein chains and leaves irreversible clumps/crystal precipitates even after thawing.',
+        excursion_allowance_notes: 'Unopened frozen vials must be quarantined and discarded. Refer to manufacturer in-use room-temperature stability limits only after QA sign-off.',
+        reference_info: 'Clinical Cold-Chain Reference — verify exact human/analogue insulin formulation label.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
+        created_at: iso(-980_000_000),
+      },
+      {
+        id: vaccineId,
+        medicine_name: 'DPT and Pentavalent vaccine',
+        category: 'Immunization / Adsorbed Combination Vaccine',
+        recommended_range: '+2.0°C to +8.0°C',
+        min_temperature: 2.0,
+        max_temperature: 8.0,
+        warning_margin: 0.5,
+        freeze_sensitivity: true,
+        heat_sensitivity: true,
+        light_sensitivity: false,
+        storage_notes: 'Maintain strictly between +2.0°C and +8.0°C. Do not place near evaporator plates or unconditioned frozen packs.',
+        transportation_instructions: 'Mandatory conditioned ice-pack spacing in insulated vaccine carriers across mountain and coastal corridors.',
+        precautions: 'Freeze-sensitive aluminum-adjuvant vaccine (DPT-HepB-Hib). Freezing breaks adjuvant suspension and renders doses ineffective.',
+        excursion_allowance_notes: 'Any exposure below 0°C requires immediate Shake Test and QA batch quarantine.',
+        reference_info: 'WHO / MoHFW UIP Vaccine Storage Guidelines — verify manufacturer label prior to dispatch.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
+        created_at: iso(-970_000_000),
+      },
+      {
+        id: 'med-je',
+        medicine_name: 'Japanese Encephalitis vaccine',
+        category: 'Immunization / Vector-Borne Prophylaxis',
+        recommended_range: '+2.0°C to +8.0°C',
+        min_temperature: 2.0,
+        max_temperature: 8.0,
+        warning_margin: 0.5,
+        freeze_sensitivity: false,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Store lyophilized vaccine between +2.0°C and +8.0°C; protect vials from sunlight and fluorescent UV exposure.',
+        transportation_instructions: 'Transport vaccine and matching diluent in clearly labeled thermal liners; chill diluent at +2.0°C to +8.0°C prior to reconstitution.',
+        precautions: 'Diluent Precaution: Never freeze diluent ampoules (glass breakage/cracking risk) and only use manufacturer-matched diluent at matching cold temperature. Protect from light.',
+        excursion_allowance_notes: 'Reconstituted vials degrade rapidly in heat/light and must be used within 6 hours or discarded at session end.',
+        reference_info: 'WHO / MoHFW JE Immunization Reference — verify strain-specific (SA 14-14-2 vs inactivated) insert.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
+        created_at: iso(-960_000_000),
+      },
+      {
+        id: 'med-influenza',
+        medicine_name: 'Influenza vaccine',
+        category: 'Immunization / Seasonal Viral Vaccine',
+        recommended_range: '+2.0°C to +8.0°C',
+        min_temperature: 2.0,
+        max_temperature: 8.0,
+        warning_margin: 0.5,
+        freeze_sensitivity: true,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Keep refrigerated at +2.0°C to +8.0°C in original carton to shield pre-filled syringes/vials from light.',
+        transportation_instructions: 'Avoid direct contact with frozen gel packs; confirm active PCM thermal buffering on long hill routes.',
+        precautions: 'Do not freeze. Inspect for particulate discoloration prior to administration.',
+        excursion_allowance_notes: 'Report any sub-zero or >8.0°C excursion to Authority QA with continuous telemetry log.',
+        reference_info: 'WHO / CDC Seasonal Influenza Cold-Chain Standard — verify seasonal product insert.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
         created_at: iso(-950_000_000),
+      },
+      {
+        id: 'med-rotavirus',
+        medicine_name: 'Rotavirus vaccine',
+        category: 'Immunization / Pediatric Oral Vaccine',
+        recommended_range: '+2.0°C to +8.0°C',
+        min_temperature: 2.0,
+        max_temperature: 8.0,
+        warning_margin: 0.5,
+        freeze_sensitivity: true,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Store refrigerated between +2.0°C and +8.0°C inside light-protective secondary cartons.',
+        transportation_instructions: 'Maintain continuous +2.0°C to +8.0°C cold chain; protect oral applicators from freeze spikes and sunlight.',
+        precautions: 'Freeze-sensitive & light-sensitive. Do not freeze; discard if frozen or if VVM indicates heat discard.',
+        excursion_allowance_notes: 'Check liquid vs lyophilized product-specific stability window with QA before use.',
+        reference_info: 'WHO / MoHFW UIP Rotavirus Reference — confirm formulation insert.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
+        created_at: iso(-940_000_000),
+      },
+      {
+        id: 'med-measles-mr',
+        medicine_name: 'Measles/MR vaccine',
+        category: 'Immunization / Live Attenuated Lyophilized',
+        recommended_range: '+2.0°C to +8.0°C',
+        min_temperature: 2.0,
+        max_temperature: 8.0,
+        warning_margin: 0.5,
+        freeze_sensitivity: false,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Store between +2.0°C and +8.0°C. Strictly protect both lyophilized powder and reconstituted vials from light.',
+        transportation_instructions: 'Ship alongside matched sterile water diluent. Never freeze diluent; equalize diluent to +2.0°C to +8.0°C at least 24h before mixing.',
+        precautions: 'Diluent & Light Precaution: Warm diluent causes thermal shock that rapidly inactivates live virus. Once reconstituted, keep in foam pad of cold carrier and discard after 6 hours.',
+        excursion_allowance_notes: 'Heat- and UV-sensitive after reconstitution; verify VVM before opening.',
+        reference_info: 'WHO / MoHFW Measles-Rubella Reference — confirm official batch label.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
+        created_at: iso(-930_000_000),
+      },
+      {
+        id: 'med-bcg',
+        medicine_name: 'BCG vaccine',
+        category: 'Immunization / Live Bacterial Lyophilized',
+        recommended_range: '+2.0°C to +8.0°C',
+        min_temperature: 2.0,
+        max_temperature: 8.0,
+        warning_margin: 0.5,
+        freeze_sensitivity: false,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Store strictly at +2.0°C to +8.0°C in amber vials/cartons away from UV and direct sunlight.',
+        transportation_instructions: 'Keep matched BCG diluent at +2.0°C to +8.0°C during transit without freezing the diluent ampoules.',
+        precautions: 'Strict Light & Diluent Precaution: Highly light-sensitive; use only supplied BCG saline diluent chilled to +2.0°C to +8.0°C. Discard reconstituted vaccine after 4–6 hours.',
+        excursion_allowance_notes: 'Protect from sunlight at every loading/unloading checkpoint; confirm VVM before use.',
+        reference_info: 'WHO / MoHFW EPI BCG Cold-Chain Reference — verify product label.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
+        created_at: iso(-920_000_000),
+      },
+      {
+        id: 'med-novavax',
+        medicine_name: 'Novavax/Nuvaxovid COVID-19 vaccine',
+        category: 'Immunization / Protein Subunit Adjuvanted',
+        recommended_range: '+2.0°C to +8.0°C',
+        min_temperature: 2.0,
+        max_temperature: 8.0,
+        warning_margin: 0.5,
+        freeze_sensitivity: true,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Store multidose/prefilled vials refrigerated at +2.0°C to +8.0°C in original outer carton to protect from light.',
+        transportation_instructions: 'Keep upright in +2.0°C to +8.0°C validated cold shippers; avoid shaking and avoid dry-ice / sub-zero packs.',
+        precautions: 'Do NOT freeze. Contains Matrix-M saponin adjuvant sensitive to freeze damage and bright light.',
+        excursion_allowance_notes: 'Unopened vials: verify strict excursion allowance and post-puncture 6h/12h discard rules against current regulatory SmPC/EUA.',
+        reference_info: 'Manufacturer SmPC / WHO EUL Cold-Chain Reference — verify exact batch lot label.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
+        created_at: iso(-910_000_000),
+      },
+      {
+        id: 'med-hpv',
+        medicine_name: 'HPV vaccine',
+        category: 'Immunization / Recombinant VLP Adjuvanted',
+        recommended_range: '+2.0°C to +8.0°C',
+        min_temperature: 2.0,
+        max_temperature: 8.0,
+        warning_margin: 0.5,
+        freeze_sensitivity: true,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Keep refrigerated at +2.0°C to +8.0°C inside original carton to protect from light. Do not freeze.',
+        transportation_instructions: 'Use conditioned coolants with thermal separation; monitor hill-corridor min temperature alarms closely.',
+        precautions: 'Freeze-sensitive aluminum-adjuvanted suspension; freezing destroys efficacy. Shake well prior to administration to keep white suspension uniform.',
+        excursion_allowance_notes: 'Quarantine any shipment exposed below 0°C; consult manufacturer cumulative stability data for brief >8.0°C excursions.',
+        reference_info: 'WHO / CDC HPV Vaccine Storage Reference — verify manufacturer label.',
+        needs_verification_warning: true,
+        is_demo_profile: false,
+        created_at: iso(-905_000_000),
       },
       {
         id: biologicId,
         medicine_name: 'Temperature-Sensitive Biologic',
         category: 'Monoclonal Antibody / Specialty',
+        recommended_range: '+2.0°C to +6.0°C',
         min_temperature: 2.0,
         max_temperature: 6.0,
         warning_margin: 0.4,
-        storage_notes: 'Tight thermal tolerance profile. Minimize cargo door openings on ghat roads and confirm active PCM liner cooling.',
-        reference_info: 'Custom biologic demonstration profile. Confirm exact tolerance window against QA batch sheet.',
+        freeze_sensitivity: true,
+        heat_sensitivity: true,
+        light_sensitivity: true,
+        storage_notes: 'Tight thermal tolerance profile (+2.0°C to +6.0°C). Minimize cargo door openings on ghat roads and confirm active PCM liner cooling.',
+        transportation_instructions: 'Maintain continuous telemetry logging with tight upper/lower buffer.',
+        precautions: 'Do not freeze or agitate; protect vials from light.',
+        excursion_allowance_notes: 'Immediate QA review required for any excursion outside +2.0°C to +6.0°C.',
+        reference_info: 'Specialty biologic profile. Confirm exact tolerance window against QA batch sheet.',
+        needs_verification_warning: true,
         is_demo_profile: true,
         created_at: iso(-900_000_000),
       },
       {
         id: cryoId,
         medicine_name: 'Frozen Cryo Formulation (Custom)',
-        category: 'Cryogenic / Frozen',
+        category: 'Cryogenic / Deep-Freeze Bulk',
+        recommended_range: '-25.0°C to -15.0°C',
         min_temperature: -25.0,
         max_temperature: -15.0,
         warning_margin: 1.5,
-        storage_notes: 'Maintain deep-freeze compartment below -15.0°C. Monitor compressor defrost cycles closely.',
-        reference_info: 'User-configurable deep-freeze demonstration profile. Always validate against official product insert.',
+        freeze_sensitivity: false,
+        heat_sensitivity: true,
+        light_sensitivity: false,
+        storage_notes: 'Maintain deep-freeze compartment between -25.0°C and -15.0°C. Monitor compressor defrost cycles closely.',
+        transportation_instructions: 'Active deep-freeze reefer unit or validated dry-ice/PCM shipper required.',
+        precautions: 'Wear cryo PPE when handling; prevent thaw above -15.0°C.',
+        excursion_allowance_notes: 'Above -15.0°C triggers critical excursion alarm.',
+        reference_info: 'Deep-freeze profile for bulk OPV or cryo biologics. Always validate against official product insert.',
+        needs_verification_warning: true,
         is_demo_profile: false,
         created_at: iso(-850_000_000),
       },
@@ -424,6 +720,47 @@ function createInitialSeed(): PersistedDatabase {
         active_alarm_event_id: null,
         offline_queue_count: 0,
         last_heartbeat_at: iso(-6_000),
+        oled_status: 'SSD1306 ACTIVE · 4.1C SAFE',
+        network_status: '4G LTE READY',
+      },
+      {
+        id: device5Id,
+        device_name: 'Odisha Coastal Cold Probe (NH-16)',
+        device_token_hash: initialTokenHash,
+        firmware_version: 'v2.5.0-ESP32-OLED',
+        connection_status: 'ONLINE',
+        ip_address: '10.42.31.19',
+        wifi_status: 'Simulated 4G Link (Demo Mode)',
+        wifi_rssi: -64,
+        sensor_connected: true,
+        buzzer_active: false,
+        red_led_active: false,
+        green_led_active: true,
+        current_temperature: 4.6,
+        last_seen: iso(-4_000),
+        last_command: null,
+        last_command_at: null,
+        created_at: iso(-500_000_000),
+        gps_module_connected: true,
+        last_gps: {
+          latitude: 20.382,
+          longitude: 85.854,
+          accuracy_m: 7,
+          speed_kmh: 41,
+          heading: 18,
+          gps_fix: true,
+          gps_status: 'LIVE',
+          is_simulated: true,
+          recorded_at: iso(-120_000),
+        },
+        alarm_repeat_interval_seconds: 20,
+        last_alarm_beep_at: null,
+        alarm_repeat_count: 0,
+        active_alarm_event_id: null,
+        offline_queue_count: 0,
+        last_heartbeat_at: iso(-4_000),
+        oled_status: 'SSD1306 ACTIVE · 4.6C SAFE',
+        network_status: '4G LTE READY',
       },
     ],
     shipments: [
@@ -598,6 +935,40 @@ function createInitialSeed(): PersistedDatabase {
         created_at: iso(-90_000_000),
       },
       {
+        id: shipmentOdishaId,
+        shipment_code: 'SHP-2026-415',
+        medicine_id: hepBId,
+        device_id: device5Id,
+        organization_id: orgId,
+        driver_id: driverAtmanId,
+        driver_name: 'Atman Acharya',
+        driver_phone: '+91 99380 64555',
+        vehicle_id: 'OD-02-CC-3318',
+        origin: 'Bhubaneswar AIIMS Odisha Hub, Odisha',
+        destination: 'Cuttack SCB Medical Cold Store, Odisha',
+        origin_state: 'Odisha',
+        origin_district: 'Khordha',
+        origin_city: 'Bhubaneswar',
+        destination_state: 'Odisha',
+        destination_district: 'Cuttack',
+        destination_city: 'Cuttack',
+        origin_lat: 20.2961,
+        origin_lng: 85.8245,
+        destination_lat: 20.4625,
+        destination_lng: 85.883,
+        route_corridor: 'NH-16 Bhubaneswar → Trisulia → Cuttack',
+        terrain_type: 'Valley / Highway',
+        progress_percent: 55,
+        estimated_distance_km: 28,
+        gps_update_interval_seconds: 10,
+        units_count: 1800,
+        status: 'In Transit',
+        start_time: iso(-2_400_000),
+        estimated_delivery: iso(2_400_000),
+        end_time: null,
+        created_at: iso(-3_600_000),
+      },
+      {
         id: 'shp-kol-slg',
         shipment_code: 'SHP-2026-412',
         medicine_id: vaccineId,
@@ -632,7 +1003,7 @@ function createInitialSeed(): PersistedDatabase {
         created_at: iso(-2_400_000),
       },
     ],
-    readings: [...completedReadings, ...shp410Readings, ...shp411Readings, ...activeReadings],
+    readings: [...completedReadings, ...shp410Readings, ...shp411Readings, ...shp415Readings, ...activeReadings],
     gps_trails: gpsTrails,
     alerts: [
       {
@@ -755,31 +1126,36 @@ function createInitialSeed(): PersistedDatabase {
       gps_update_interval_seconds: 10,
       gps_simulation_enabled: true,
       alarm_repeat_interval_seconds: 20,
-      region_focus: 'Northeast India',
+      region_focus: 'East & Northeast India',
+      theme_preference: 'dark',
     },
     active_shipment_id: activeShipmentId,
     pending_commands: {},
+    setup_tokens: [],
   };
 }
 
 export class MediTempStore {
   private db: PersistedDatabase;
   private onBroadcast: (event: string, payload?: unknown) => void;
+  private readonly dbFile: string;
   private lastAlertStateByDevice: Record<string, SafetyStatus> = {};
   private lastGpsSimTickMs = 0;
 
-  constructor(onBroadcast: (event: string, payload?: unknown) => void) {
+  constructor(onBroadcast: (event: string, payload?: unknown) => void, dbFilePath: string = DB_FILE) {
     this.onBroadcast = onBroadcast;
+    this.dbFile = dbFilePath;
     this.db = this.loadOrSeed();
   }
 
   private loadOrSeed(): PersistedDatabase {
     try {
-      if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
+      const dir = path.dirname(this.dbFile);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
       }
-      if (fs.existsSync(DB_FILE)) {
-        const raw = fs.readFileSync(DB_FILE, 'utf-8');
+      if (fs.existsSync(this.dbFile)) {
+        const raw = fs.readFileSync(this.dbFile, 'utf-8');
         const parsed = JSON.parse(raw) as Partial<PersistedDatabase>;
         if (parsed && Array.isArray(parsed.medicines) && Array.isArray(parsed.shipments)) {
           return this.migrateLegacyDatabase(parsed);
@@ -824,10 +1200,12 @@ export class MediTempStore {
         alarm_repeat_interval_seconds: parsed.settings?.alarm_repeat_interval_seconds ?? 20,
         gps_update_interval_seconds: parsed.settings?.gps_update_interval_seconds ?? 10,
         gps_simulation_enabled: parsed.settings?.gps_simulation_enabled ?? true,
-        region_focus: 'Northeast India',
+        region_focus: 'East & Northeast India',
+        theme_preference: parsed.settings?.theme_preference ?? 'dark',
       },
       active_shipment_id: parsed.active_shipment_id || seed.active_shipment_id,
       pending_commands: parsed.pending_commands || {},
+      setup_tokens: Array.isArray(parsed.setup_tokens) ? parsed.setup_tokens : [],
     };
 
     const dedupeById = <T extends { id: string }>(items: T[]): T[] => {
@@ -847,34 +1225,69 @@ export class MediTempStore {
         userById.set(u.id, {
           ...u,
           password_hash: u.password_hash ?? existing?.password_hash ?? null,
+          must_change_password: u.must_change_password ?? false,
+          theme_preference: u.theme_preference ?? 'system',
         });
       }
     }
     db.users = Array.from(userById.values());
 
-    // Ensure NE India role accounts exist with strictly unique IDs and emails
+    // Ensure East & NE India role accounts exist with strictly unique IDs and emails
     for (const seedUser of seed.users) {
       const idxById = db.users.findIndex((u) => u.id === seedUser.id);
-      const hasEmail = db.users.some((u) => u.email.toLowerCase() === seedUser.email.toLowerCase());
+      const existingByEmail = db.users.find((u) => u.email.toLowerCase() === seedUser.email.toLowerCase());
       if (idxById !== -1 && db.users[idxById].email.endsWith('@meditemp.local')) {
         db.users[idxById] = {
           ...seedUser,
           password_hash: db.users[idxById].password_hash ?? seedUser.password_hash ?? null,
         };
-      } else if (!hasEmail && idxById === -1) {
+      } else if (existingByEmail) {
+        // Apply env initial password hash if user was seeded without password
+        if (!existingByEmail.password_hash && seedUser.password_hash) {
+          existingByEmail.password_hash = seedUser.password_hash;
+          existingByEmail.must_change_password = seedUser.must_change_password ?? true;
+        }
+      } else if (idxById === -1) {
         db.users.push(seedUser);
-      } else if (!hasEmail && idxById !== -1) {
+      } else {
         db.users.push({ ...seedUser, id: `${seedUser.id}-ne` });
       }
     }
 
-    // Ensure devices 3 & 4 exist for multi-shipment NE monitoring
+    // Non-destructively enrich existing medicines & add all 11 required vaccine profiles
+    for (const seedMed of seed.medicines) {
+      const existingMed = db.medicines.find((m) => m.id === seedMed.id);
+      if (existingMed) {
+        const isLegacyDemoName =
+          existingMed.medicine_name === 'Insulin Glargine (Demo Profile)' ||
+          existingMed.medicine_name === 'Pentavalent Vaccine (Editable Demo)';
+        db.medicines[db.medicines.indexOf(existingMed)] = {
+          ...seedMed,
+          ...existingMed,
+          medicine_name: isLegacyDemoName ? seedMed.medicine_name : existingMed.medicine_name,
+          category: isLegacyDemoName ? seedMed.category : existingMed.category,
+          recommended_range: existingMed.recommended_range ?? seedMed.recommended_range,
+          freeze_sensitivity: existingMed.freeze_sensitivity ?? seedMed.freeze_sensitivity,
+          heat_sensitivity: existingMed.heat_sensitivity ?? seedMed.heat_sensitivity,
+          light_sensitivity: existingMed.light_sensitivity ?? seedMed.light_sensitivity,
+          transportation_instructions: existingMed.transportation_instructions ?? seedMed.transportation_instructions,
+          precautions: existingMed.precautions ?? seedMed.precautions,
+          excursion_allowance_notes: existingMed.excursion_allowance_notes ?? seedMed.excursion_allowance_notes,
+          bulk_storage_notes: existingMed.bulk_storage_notes ?? seedMed.bulk_storage_notes,
+          needs_verification_warning: existingMed.needs_verification_warning ?? true,
+        };
+      } else {
+        db.medicines.push(seedMed);
+      }
+    }
+
+    // Ensure devices 3, 4, 5 exist for multi-shipment East & NE monitoring
     for (const seedDev of seed.devices) {
       if (!db.devices.some((d) => d.id === seedDev.id)) {
         db.devices.push(seedDev);
       }
     }
-    // Ensure NE India regional fields are populated on legacy shipments
+    // Ensure regional fields are populated on legacy shipments
     for (const shp of db.shipments) {
       const seedMatch = seed.shipments.find((s) => s.id === shp.id);
       if (seedMatch && !shp.origin_state) {
@@ -914,12 +1327,13 @@ export class MediTempStore {
 
   private persistSync(target: PersistedDatabase = this.db): void {
     try {
-      if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
+      const dir = path.dirname(this.dbFile);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
       }
-      const tmp = `${DB_FILE}.tmp`;
+      const tmp = `${this.dbFile}.tmp`;
       fs.writeFileSync(tmp, JSON.stringify(target, null, 2), 'utf-8');
-      fs.renameSync(tmp, DB_FILE);
+      fs.renameSync(tmp, this.dbFile);
     } catch (err) {
       console.error('Failed to persist database:', err);
     }
@@ -961,6 +1375,7 @@ export class MediTempStore {
       return null;
     }
     adminUser.password_hash = hashPassword(password);
+    adminUser.must_change_password = false;
     this.persistSync();
     return adminUser;
   }
@@ -990,6 +1405,8 @@ export class MediTempStore {
       phone: params.phone.trim() || '+91 98640 00000',
       assigned_state: params.assigned_state || 'Assam',
       password_hash: params.password ? hashPassword(params.password) : null,
+      must_change_password: Boolean(params.password),
+      theme_preference: 'system',
       created_at: new Date().toISOString(),
     };
     this.db.users.push(user);
@@ -998,12 +1415,76 @@ export class MediTempStore {
     return user;
   }
 
-  public setUserPassword(userId: string, password: string): UserProfile | null {
+  public setUserPassword(userId: string, password: string, requireChange = true): UserProfile | null {
     const user = this.db.users.find((u) => u.id === userId);
     if (!user) return null;
     user.password_hash = hashPassword(password);
+    user.must_change_password = requireChange;
     this.persistSync();
     this.broadcastFullSync();
+    return user;
+  }
+
+  public changeUserPassword(userId: string, currentPassword: string | null, newPassword: string): { ok: boolean; error?: string; user?: UserProfile } {
+    const user = this.db.users.find((u) => u.id === userId);
+    if (!user) return { ok: false, error: 'Account not found' };
+    if (!user.must_change_password && user.password_hash) {
+      if (!currentPassword || !verifyPassword(currentPassword, user.password_hash)) {
+        return { ok: false, error: 'Current password is incorrect' };
+      }
+    }
+    user.password_hash = hashPassword(newPassword);
+    user.must_change_password = false;
+    this.persistSync();
+    this.broadcastFullSync();
+    return { ok: true, user };
+  }
+
+  public issueSetupToken(userId: string, createdBy: string, ttlHours = 24): { rawToken: string; expiresAt: string; user: UserProfile } | null {
+    const user = this.db.users.find((u) => u.id === userId);
+    if (!user) return null;
+    const rawToken = `mtg_setup_${crypto.randomBytes(24).toString('hex')}`;
+    const nowMs = Date.now();
+    const expiresAt = new Date(nowMs + ttlHours * 3600_000).toISOString();
+    this.db.setup_tokens = (this.db.setup_tokens || []).filter((t) => t.user_id !== userId || t.used_at !== null);
+    this.db.setup_tokens.unshift({
+      id: `stp-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+      user_id: userId,
+      token_hash: hashToken(rawToken),
+      expires_at: expiresAt,
+      used_at: null,
+      created_by: createdBy,
+      created_at: new Date(nowMs).toISOString(),
+    });
+    if (this.db.setup_tokens.length > 100) {
+      this.db.setup_tokens = this.db.setup_tokens.slice(0, 100);
+    }
+    this.persistSync();
+    return { rawToken, expiresAt, user };
+  }
+
+  public completeSetupWithToken(rawToken: string, newPassword: string): { ok: boolean; error?: string; user?: UserProfile } {
+    const candidateHash = hashToken(rawToken.trim());
+    const record = (this.db.setup_tokens || []).find((t) => safeCompareHex(t.token_hash, candidateHash));
+    if (!record) return { ok: false, error: 'Invalid setup or password-reset token' };
+    if (record.used_at) return { ok: false, error: 'This setup link has already been used' };
+    if (Date.now() > Date.parse(record.expires_at)) return { ok: false, error: 'This setup link has expired' };
+    const user = this.db.users.find((u) => u.id === record.user_id);
+    if (!user) return { ok: false, error: 'Target account no longer exists' };
+
+    record.used_at = new Date().toISOString();
+    user.password_hash = hashPassword(newPassword);
+    user.must_change_password = false;
+    this.persistSync();
+    this.broadcastFullSync();
+    return { ok: true, user };
+  }
+
+  public setUserThemePreference(userId: string, pref: ThemePreference): UserProfile | null {
+    const user = this.db.users.find((u) => u.id === userId);
+    if (!user) return null;
+    user.theme_preference = pref;
+    this.persistSync();
     return user;
   }
 
@@ -1150,6 +1631,7 @@ export class MediTempStore {
   public ingestTelemetry(params: {
     deviceId: string;
     shipmentId?: string | null;
+    medicineId?: string | null;
     temperature: number | null;
     sensorConnected: boolean;
     isSimulated: boolean;
@@ -1157,6 +1639,9 @@ export class MediTempStore {
     wifiStatus?: string;
     wifiRssi?: number | null;
     firmwareVersion?: string;
+    oledStatus?: string;
+    networkStatus?: string;
+    gpsTimestamp?: string;
     timestamp?: string;
     gps?: {
       latitude?: number;
@@ -1190,7 +1675,10 @@ export class MediTempStore {
       this.db.shipments.find((s) => s.device_id === dev.id) ||
       this.getActiveShipment();
 
-    const medicine = shipment ? this.getMedicine(shipment.medicine_id) : this.db.medicines[0];
+    const medicine =
+      (params.medicineId ? this.getMedicine(params.medicineId) : undefined) ||
+      (shipment ? this.getMedicine(shipment.medicine_id) : undefined) ||
+      this.db.medicines[0];
 
     dev.last_seen = nowIso;
     dev.last_heartbeat_at = nowIso;
@@ -1200,6 +1688,9 @@ export class MediTempStore {
     if (params.wifiStatus) dev.wifi_status = params.wifiStatus;
     if (params.wifiRssi !== undefined) dev.wifi_rssi = params.wifiRssi;
     if (params.firmwareVersion) dev.firmware_version = params.firmwareVersion;
+    if (params.oledStatus) dev.oled_status = params.oledStatus;
+    if (params.networkStatus) dev.network_status = params.networkStatus;
+    if (params.gpsTimestamp) dev.last_gps_timestamp = params.gpsTimestamp;
     dev.connection_status = params.sensorConnected ? 'ONLINE' : 'SENSOR_DISCONNECTED';
 
     // Handle optional GPS packet
@@ -1317,6 +1808,7 @@ export class MediTempStore {
       id: `rd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       device_id: dev.id,
       shipment_id: shipment?.id ?? 'unassigned',
+      medicine_id: medicine?.id,
       temperature: params.sensorConnected ? params.temperature : null,
       status: evaluation.status,
       sensor_connected: params.sensorConnected,

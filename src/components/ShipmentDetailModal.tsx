@@ -108,26 +108,26 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
               <div className="flex flex-wrap items-center justify-between gap-3 pr-6">
                 <div>
                   <DialogTitle className="flex flex-wrap items-center gap-2 text-lg">
-                    <span className="font-mono text-cyan-300">{shipment.shipment_code}</span>
-                    <span className="text-slate-500">·</span>
+                    <span className="font-mono text-[var(--mt-accent-text)]">{shipment.shipment_code}</span>
+                    <span className="text-[var(--mt-text-subtle)]">·</span>
                     <span>{shipment.status}</span>
-                    <span className="text-slate-500">·</span>
+                    <span className="text-[var(--mt-text-subtle)]">·</span>
                     <span
                       className={
                         evaluation.status === 'SAFE'
-                          ? 'text-emerald-400'
+                          ? 'text-emerald-600 dark:text-emerald-400'
                           : evaluation.status === 'WARNING'
-                          ? 'text-amber-400'
+                          ? 'text-amber-600 dark:text-amber-400'
                           : evaluation.status === 'CRITICAL'
-                          ? 'text-red-400'
-                          : 'text-slate-400'
+                          ? 'text-red-600 dark:text-red-400'
+                          : 'text-[var(--mt-text-muted)]'
                       }
                     >
                       {evaluation.status}
                     </span>
                   </DialogTitle>
                   <DialogDescription className="mt-1">
-                    {shipment.origin} → {shipment.destination} · {shipment.route_corridor ?? 'NE Corridor'}
+                    {shipment.origin} → {shipment.destination} · {shipment.route_corridor ?? 'Regional Corridor'}
                   </DialogDescription>
                 </div>
 
@@ -135,7 +135,7 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                   {shipment.driver_phone && (
                     <a
                       href={`tel:${shipment.driver_phone.replace(/\s+/g, '')}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-teal-500/40 bg-teal-500/10 px-3 py-1.5 text-xs font-medium text-teal-200 hover:bg-teal-500/20"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-teal-500/40 bg-teal-500/10 px-3 py-1.5 text-xs font-medium text-teal-700 dark:text-teal-200 hover:bg-teal-500/20"
                     >
                       <Phone className="h-3.5 w-3.5" />
                       Call Driver
@@ -160,33 +160,33 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
             <div className="space-y-5 text-xs">
               {/* Driver, Vehicle, Medicine, Device & Current Temp Summary */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="rounded-xl bg-[#071021] border border-[#1E3356] p-3.5 space-y-1.5">
-                  <p className="text-slate-400 flex items-center gap-1.5 font-medium">
-                    <Truck className="h-3.5 w-3.5 text-cyan-400" /> Driver & Vehicle
+                <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3.5 space-y-1.5">
+                  <p className="text-[var(--mt-text-muted)] flex items-center gap-1.5 font-medium">
+                    <Truck className="h-3.5 w-3.5 text-[var(--mt-accent)]" /> Driver &amp; Vehicle
                   </p>
-                  <p className="text-sm font-semibold text-white">{shipment.driver_name}</p>
-                  <p className="font-mono text-slate-300">
+                  <p className="text-sm font-semibold text-[var(--mt-text)]">{shipment.driver_name}</p>
+                  <p className="font-mono text-[var(--mt-text)]">
                     {shipment.vehicle_id} · {shipment.driver_phone ?? '+91 —'}
                   </p>
-                  <p className="text-slate-400">
+                  <p className="text-[var(--mt-text-muted)]">
                     Terrain: {shipment.terrain_type ?? 'Mountainous'} · Progress: {shipment.progress_percent ?? 0}%
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-[#071021] border border-[#1E3356] p-3.5 space-y-1.5">
-                  <p className="text-slate-400 flex items-center gap-1.5 font-medium">
-                    <Thermometer className="h-3.5 w-3.5 text-teal-400" /> Cargo & Thermal Band
+                <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3.5 space-y-1.5">
+                  <p className="text-[var(--mt-text-muted)] flex items-center gap-1.5 font-medium">
+                    <Thermometer className="h-3.5 w-3.5 text-teal-500" /> Cargo &amp; Thermal Band
                   </p>
-                  <p className="text-sm font-semibold text-white truncate">
+                  <p className="text-sm font-semibold text-[var(--mt-text)] truncate">
                     {medicine?.medicine_name ?? 'Medicine'}
                   </p>
-                  <p className="font-mono text-cyan-300">
+                  <p className="font-mono text-[var(--mt-accent-text)]">
                     Limits:{' '}
                     {medicine
                       ? `${medicine.min_temperature.toFixed(1)}°C to ${medicine.max_temperature.toFixed(1)}°C`
                       : '—'}
                   </p>
-                  <p className="font-mono text-white">
+                  <p className="font-mono text-[var(--mt-text)]">
                     Current:{' '}
                     {device?.sensor_connected && device.current_temperature !== null
                       ? `${device.current_temperature.toFixed(1)} °C`
@@ -194,19 +194,19 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-[#071021] border border-[#1E3356] p-3.5 space-y-1.5">
-                  <p className="text-slate-400 flex items-center gap-1.5 font-medium">
-                    <Cpu className="h-3.5 w-3.5 text-cyan-400" /> Device & GPS Telemetry
+                <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3.5 space-y-1.5">
+                  <p className="text-[var(--mt-text-muted)] flex items-center gap-1.5 font-medium">
+                    <Cpu className="h-3.5 w-3.5 text-[var(--mt-accent)]" /> Device &amp; GPS Telemetry
                   </p>
-                  <p className="text-sm font-semibold font-mono text-white">
+                  <p className="text-sm font-semibold font-mono text-[var(--mt-text)]">
                     {device?.id ?? shipment.device_id} · {device?.connection_status.replaceAll('_', ' ') ?? 'OFFLINE'}
                   </p>
-                  <p className="font-mono text-slate-300">
+                  <p className="font-mono text-[var(--mt-text)]">
                     {gps
                       ? `${gps.latitude.toFixed(4)}, ${gps.longitude.toFixed(4)} (${gps.gps_status})`
                       : 'No GPS coordinates'}
                   </p>
-                  <p className="text-slate-400">
+                  <p className="text-[var(--mt-text-muted)]">
                     Last GPS: {formatISTDateTime(gps?.recorded_at ?? device?.last_seen)}
                   </p>
                 </div>
@@ -214,27 +214,27 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
 
               {/* KPI Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
-                  <p className="text-slate-400">Min Recorded</p>
-                  <p className="font-mono text-lg font-bold text-white tabular-nums mt-0.5">
+                <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                  <p className="text-[var(--mt-text-muted)]">Min Recorded</p>
+                  <p className="font-mono text-lg font-bold text-[var(--mt-text)] tabular-nums mt-0.5">
                     {summary.lowestTemperature !== null ? `${summary.lowestTemperature.toFixed(1)}°C` : '—'}
                   </p>
                 </div>
-                <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
-                  <p className="text-slate-400">Max Recorded</p>
-                  <p className="font-mono text-lg font-bold text-white tabular-nums mt-0.5">
+                <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                  <p className="text-[var(--mt-text-muted)]">Max Recorded</p>
+                  <p className="font-mono text-lg font-bold text-[var(--mt-text)] tabular-nums mt-0.5">
                     {summary.highestTemperature !== null ? `${summary.highestTemperature.toFixed(1)}°C` : '—'}
                   </p>
                 </div>
-                <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
-                  <p className="text-slate-400">Excursions</p>
-                  <p className="font-mono text-lg font-bold text-amber-400 tabular-nums mt-0.5">
+                <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                  <p className="text-[var(--mt-text-muted)]">Excursions</p>
+                  <p className="font-mono text-lg font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
                     {summary.excursionCount}
                   </p>
                 </div>
-                <div className="rounded-lg bg-[#071021] border border-[#1E3356] p-3">
-                  <p className="text-slate-400">Total Exposure</p>
-                  <p className="font-mono text-lg font-bold text-red-400 tabular-nums mt-0.5">
+                <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
+                  <p className="text-[var(--mt-text-muted)]">Total Exposure</p>
+                  <p className="font-mono text-lg font-bold text-red-600 dark:text-red-400 tabular-nums mt-0.5">
                     {formatDuration(summary.totalExcursionSeconds)}
                   </p>
                 </div>
@@ -243,9 +243,9 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
               {/* Interactive Route & GPS Trail Map + Temperature Graph */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-slate-200 flex items-center gap-1.5">
-                    <MapPin className="h-3.5 w-3.5 text-cyan-400" />
-                    Route & GPS Breadcrumb Trail ({gpsTrail.length} fixes)
+                  <h4 className="font-semibold text-[var(--mt-text)] flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-[var(--mt-accent)]" />
+                    Route &amp; GPS Breadcrumb Trail ({gpsTrail.length} fixes)
                   </h4>
                   <NortheastMap
                     entries={[
@@ -266,11 +266,11 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-slate-200 flex items-center gap-1.5">
-                    <Thermometer className="h-3.5 w-3.5 text-teal-400" />
+                  <h4 className="font-semibold text-[var(--mt-text)] flex items-center gap-1.5">
+                    <Thermometer className="h-3.5 w-3.5 text-teal-500" />
                     Temperature History Graph
                   </h4>
-                  <div className="rounded-xl bg-[#071021] border border-[#1E3356] p-3">
+                  <div className="rounded-xl bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3">
                     <TemperatureChart readings={readings} medicine={medicine} height={225} showTimeFilter={false} />
                   </div>
                 </div>
@@ -279,12 +279,12 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
               {/* Alarm History & Driver Acknowledgments + Excursions */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-slate-200 flex items-center gap-1.5">
-                    <ShieldAlert className="h-3.5 w-3.5 text-red-400" />
-                    Alarm History & Driver Acknowledgments ({alerts.length})
+                  <h4 className="font-semibold text-[var(--mt-text)] flex items-center gap-1.5">
+                    <ShieldAlert className="h-3.5 w-3.5 text-red-500" />
+                    Alarm History &amp; Driver Acknowledgments ({alerts.length})
                   </h4>
                   {alerts.length === 0 ? (
-                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-300 flex items-center gap-2">
+                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       No alarms recorded for this shipment.
                     </div>
@@ -293,27 +293,27 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                       {alerts.map((al) => (
                         <div
                           key={al.id}
-                          className="rounded-lg border border-[#1E3356] bg-[#071021] p-3 space-y-1.5"
+                          className="rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3 space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
                               className={`font-semibold ${
                                 al.severity === 'CRITICAL'
-                                  ? 'text-red-300'
+                                  ? 'text-red-600 dark:text-red-300'
                                   : al.severity === 'WARNING'
-                                  ? 'text-amber-300'
-                                  : 'text-slate-300'
+                                  ? 'text-amber-600 dark:text-amber-300'
+                                  : 'text-[var(--mt-text)]'
                               }`}
                             >
                               {al.severity} · {al.alert_type.replaceAll('_', ' ')}
                               {al.repeat_count && al.repeat_count > 1 ? ` (Repeat #${al.repeat_count})` : ''}
                             </span>
-                            <span className="font-mono text-slate-400">{formatISTTime(al.created_at)}</span>
+                            <span className="font-mono text-[var(--mt-text-muted)]">{formatISTTime(al.created_at)}</span>
                           </div>
-                          <p className="text-slate-200">{al.message}</p>
+                          <p className="text-[var(--mt-text)]">{al.message}</p>
                           <div className="flex items-center justify-between pt-1">
                             {al.acknowledged ? (
-                              <span className="text-emerald-300 font-medium">
+                              <span className="text-emerald-700 dark:text-emerald-300 font-medium">
                                 Acknowledged by {al.acknowledged_by} at {formatISTTime(al.acknowledged_at)}
                                 {al.temperature_at_ack !== null && al.temperature_at_ack !== undefined
                                   ? ` (${al.temperature_at_ack.toFixed(1)}°C)`
@@ -321,7 +321,7 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                               </span>
                             ) : (
                               <>
-                                <span className="text-red-300 font-medium">Pending Driver Acknowledgment</span>
+                                <span className="text-red-600 dark:text-red-300 font-medium">Pending Driver Acknowledgment</span>
                                 <Button size="sm" variant="destructive" onClick={() => acknowledgeAlert(al.id)}>
                                   Acknowledge
                                 </Button>
@@ -335,12 +335,12 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-slate-200 flex items-center gap-1.5">
-                    <AlertOctagon className="h-3.5 w-3.5 text-amber-400" />
+                  <h4 className="font-semibold text-[var(--mt-text)] flex items-center gap-1.5">
+                    <AlertOctagon className="h-3.5 w-3.5 text-amber-500" />
                     Temperature Excursions ({excursions.length})
                   </h4>
                   {excursions.length === 0 ? (
-                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-300 flex items-center gap-2">
+                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       Zero temperature excursions logged.
                     </div>
@@ -349,23 +349,23 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                       {excursions.map((exc) => (
                         <div
                           key={exc.id}
-                          className="rounded-lg border border-red-500/30 bg-red-950/25 p-3 flex items-center justify-between gap-2"
+                          className="rounded-lg border border-red-500/35 bg-red-500/10 p-3 flex items-center justify-between gap-2"
                         >
                           <div>
-                            <p className="font-semibold text-red-300">
+                            <p className="font-semibold text-red-700 dark:text-red-300">
                               {exc.direction === 'ABOVE_MAX' ? 'Above Maximum Limit' : 'Below Minimum Limit'}
                             </p>
-                            <p className="text-slate-400 font-mono mt-0.5">
+                            <p className="text-[var(--mt-text-muted)] font-mono mt-0.5">
                               {formatISTDateTime(exc.start_time)} →{' '}
                               {exc.end_time ? formatISTTime(exc.end_time) : 'Ongoing'}
                             </p>
                           </div>
                           <div className="text-right font-mono tabular-nums">
-                            <p className="text-white font-semibold flex items-center gap-1 justify-end">
-                              <Clock className="h-3 w-3 text-red-400" />
+                            <p className="text-[var(--mt-text)] font-semibold flex items-center gap-1 justify-end">
+                              <Clock className="h-3 w-3 text-red-500" />
                               {formatDuration(exc.duration_seconds)}
                             </p>
-                            <p className="text-slate-400">
+                            <p className="text-[var(--mt-text-muted)]">
                               {exc.min_temperature.toFixed(1)}°C / {exc.max_temperature.toFixed(1)}°C
                             </p>
                           </div>
@@ -379,13 +379,13 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
               {/* GPS Travel History & Shipment Timeline */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-slate-200 flex items-center gap-1.5">
-                    <Navigation className="h-3.5 w-3.5 text-cyan-400" />
+                  <h4 className="font-semibold text-[var(--mt-text)] flex items-center gap-1.5">
+                    <Navigation className="h-3.5 w-3.5 text-[var(--mt-accent)]" />
                     GPS Travel History (Latest Fixes)
                   </h4>
-                  <div className="rounded-lg border border-[#1E3356] bg-[#071021] max-h-48 overflow-y-auto">
+                  <div className="rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] max-h-48 overflow-y-auto">
                     <table className="w-full text-left font-mono text-[11px] tabular-nums">
-                      <thead className="border-b border-[#1E3356] text-slate-400 bg-[#081224]">
+                      <thead className="border-b border-[var(--mt-border)] text-[var(--mt-text-muted)] bg-[var(--mt-surface-solid)]">
                         <tr>
                           <th className="px-3 py-2">Time (IST)</th>
                           <th className="px-3 py-2">Lat / Lng</th>
@@ -393,20 +393,20 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                           <th className="px-3 py-2 text-right">Acc</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#1E3356]/60">
+                      <tbody className="divide-y divide-[var(--mt-border)]">
                         {[...gpsTrail].reverse().slice(0, 15).map((pt) => (
                           <tr key={pt.id}>
-                            <td className="px-3 py-1.5 text-slate-300">{formatISTTime(pt.recorded_at)}</td>
-                            <td className="px-3 py-1.5 text-cyan-300">
+                            <td className="px-3 py-1.5 text-[var(--mt-text-muted)]">{formatISTTime(pt.recorded_at)}</td>
+                            <td className="px-3 py-1.5 text-[var(--mt-accent-text)]">
                               {pt.latitude.toFixed(4)}, {pt.longitude.toFixed(4)}
                             </td>
-                            <td className="px-3 py-1.5 text-right text-slate-200">{pt.speed_kmh} km/h</td>
-                            <td className="px-3 py-1.5 text-right text-slate-400">±{pt.accuracy_m}m</td>
+                            <td className="px-3 py-1.5 text-right text-[var(--mt-text)]">{pt.speed_kmh} km/h</td>
+                            <td className="px-3 py-1.5 text-right text-[var(--mt-text-muted)]">±{pt.accuracy_m}m</td>
                           </tr>
                         ))}
                         {gpsTrail.length === 0 && (
                           <tr>
-                            <td colSpan={4} className="px-3 py-4 text-center text-slate-400 font-sans">
+                            <td colSpan={4} className="px-3 py-4 text-center text-[var(--mt-text-muted)] font-sans">
                               No GPS coordinates recorded yet.
                             </td>
                           </tr>
@@ -417,21 +417,21 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-slate-200 flex items-center gap-1.5">
-                    <History className="h-3.5 w-3.5 text-teal-400" />
+                  <h4 className="font-semibold text-[var(--mt-text)] flex items-center gap-1.5">
+                    <History className="h-3.5 w-3.5 text-teal-500" />
                     Shipment Timeline
                   </h4>
-                  <div className="rounded-lg border border-[#1E3356] bg-[#071021] p-3 space-y-2.5 max-h-48 overflow-y-auto">
+                  <div className="rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3 space-y-2.5 max-h-48 overflow-y-auto">
                     {timeline.length === 0 ? (
-                      <p className="text-slate-400">No timeline entries logged.</p>
+                      <p className="text-[var(--mt-text-muted)]">No timeline entries logged.</p>
                     ) : (
                       timeline.map((ev) => (
-                        <div key={ev.id} className="flex items-start justify-between gap-3 border-b border-[#1E3356]/50 pb-2 last:border-0 last:pb-0">
+                        <div key={ev.id} className="flex items-start justify-between gap-3 border-b border-[var(--mt-border)] pb-2 last:border-0 last:pb-0">
                           <div>
-                            <p className="font-semibold text-slate-100">{ev.title}</p>
-                            <p className="text-slate-400">{ev.detail}</p>
+                            <p className="font-semibold text-[var(--mt-text)]">{ev.title}</p>
+                            <p className="text-[var(--mt-text-muted)]">{ev.detail}</p>
                           </div>
-                          <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                          <span className="font-mono text-[10px] text-[var(--mt-text-muted)] shrink-0">
                             {formatISTTime(ev.created_at)}
                           </span>
                         </div>

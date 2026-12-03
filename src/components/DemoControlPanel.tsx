@@ -34,20 +34,20 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
   const maxRange = (activeMedicine?.max_temperature ?? 8) + 7;
 
   return (
-    <Card className="border-amber-500/30 bg-[#0A172E]">
+    <Card className="border-amber-500/40 bg-[var(--mt-surface)]">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-xs font-mono text-amber-400">
+            <div className="flex items-center gap-2 text-xs font-mono text-amber-600 dark:text-amber-400">
               <span>SIMULATED DATA</span>
               <span aria-hidden="true">·</span>
-              <span>HACKATHON DEMO CONTROLLER</span>
+              <span>COLD-CHAIN SCENARIO SIMULATOR</span>
             </div>
             <CardTitle className="mt-1">Interactive Cold-Chain Scenario Simulator</CardTitle>
           </div>
 
           <div className="flex items-center gap-4">
-            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-[var(--mt-text)] cursor-pointer">
               <Switch
                 checked={Boolean(state?.settings.demo_auto_drift)}
                 onCheckedChange={(checked) => updateSettings({ demo_auto_drift: checked })}
@@ -69,62 +69,61 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {/* Instant Judge Scenario Triggers */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-emerald-500/30 hover:border-emerald-400/60 hover:bg-emerald-500/10 text-emerald-300"
+            className="justify-start border-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
             onClick={() => triggerScenario('SCENARIO_1_NORMAL')}
           >
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span className="truncate">1. Normal (5.0°C)</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-amber-500/30 hover:border-amber-400/60 hover:bg-amber-500/10 text-amber-300"
+            className="justify-start border-amber-500/40 hover:border-amber-500 hover:bg-amber-500/10 text-amber-700 dark:text-amber-300"
             onClick={() => triggerScenario('SCENARIO_2_WARNING')}
           >
-            <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span className="truncate">2. Warning (7.7°C)</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-red-500/30 hover:border-red-400/60 hover:bg-red-500/10 text-red-300"
+            className="justify-start border-red-500/40 hover:border-red-500 hover:bg-red-500/10 text-red-700 dark:text-red-300"
             onClick={() => triggerScenario('SCENARIO_3_CRITICAL_HIGH')}
           >
-            <Flame className="h-4 w-4 text-red-400 shrink-0" />
+            <Flame className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
             <span className="truncate">3. High Excursion (9.5°C)</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-red-500/30 hover:border-red-400/60 hover:bg-red-500/10 text-red-300"
+            className="justify-start border-red-500/40 hover:border-red-500 hover:bg-red-500/10 text-red-700 dark:text-red-300"
             onClick={() => triggerScenario('SCENARIO_4_CRITICAL_LOW')}
           >
-            <Snowflake className="h-4 w-4 text-red-400 shrink-0" />
+            <Snowflake className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
             <span className="truncate">4. Cold Excursion (0.5°C)</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-slate-500/40 hover:border-slate-400 hover:bg-slate-700/20 text-slate-300"
+            className="justify-start border-slate-400/50 hover:border-slate-500 hover:bg-slate-500/10 text-[var(--mt-text)]"
             onClick={() => triggerScenario('SCENARIO_5_SENSOR_ERROR')}
           >
-            <WifiOff className="h-4 w-4 text-slate-400 shrink-0" />
+            <WifiOff className="h-4 w-4 text-[var(--mt-text-muted)] shrink-0" />
             <span className="truncate">5. Sensor Disconnected</span>
           </Button>
 
           <Button
             variant="outline"
             size="sm"
-            className="justify-start border-cyan-500/30 hover:border-cyan-400/60 hover:bg-cyan-500/10 text-cyan-200"
+            className="justify-start border-sky-500/40 dark:border-violet-500/40 hover:bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)]"
             onClick={() => {
               if (activeDevice?.gps_module_connected) {
                 triggerScenario('SCENARIO_GPS_LOST');
@@ -133,7 +132,7 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
               }
             }}
           >
-            <Navigation className="h-4 w-4 text-cyan-400 shrink-0" />
+            <Navigation className="h-4 w-4 text-[var(--mt-accent)] shrink-0" />
             <span className="truncate">
               {activeDevice?.gps_module_connected ? '6. Simulate GPS Loss' : '6. Restore GPS Fix'}
             </span>
@@ -141,11 +140,11 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
         </div>
 
         {!compact && (
-          <div className="flex flex-col lg:flex-row lg:items-center gap-4 pt-2 border-t border-[#1E3356]">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-4 pt-2 border-t border-[var(--mt-border)]">
             <div className="flex-1 space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">Manual Simulated Probe Temperature</span>
-                <span className="font-mono font-semibold text-cyan-300 tabular-nums">
+                <span className="text-[var(--mt-text-muted)]">Manual Simulated Probe Temperature</span>
+                <span className="font-mono font-semibold text-[var(--mt-accent-text)] tabular-nums">
                   {sliderVal.toFixed(1)} °C
                 </span>
               </div>
@@ -161,11 +160,11 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Button size="sm" variant="secondary" onClick={() => triggerScenario('RISE')}>
-                <ArrowUp className="h-3.5 w-3.5 text-amber-400" />
+                <ArrowUp className="h-3.5 w-3.5 text-amber-500" />
                 Simulate Rise (+0.8°C)
               </Button>
               <Button size="sm" variant="secondary" onClick={() => triggerScenario('FALL')}>
-                <ArrowDown className="h-3.5 w-3.5 text-cyan-400" />
+                <ArrowDown className="h-3.5 w-3.5 text-sky-500 dark:text-violet-400" />
                 Simulate Fall (-0.8°C)
               </Button>
               <Button size="sm" variant="ghost" onClick={() => triggerScenario('SCENARIO_1_NORMAL')}>
@@ -176,8 +175,8 @@ export const DemoControlPanel: React.FC<{ compact?: boolean }> = ({ compact = fa
           </div>
         )}
 
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Activity className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+        <div className="flex items-center gap-2 text-xs text-[var(--mt-text-muted)]">
+          <Activity className="h-3.5 w-3.5 text-amber-500 shrink-0" />
           <span>
             Mode A active readings are explicitly marked SIMULATED DATA and do not represent physical cargo probe telemetry until Live IoT Mode receives ESP32 HTTP packets.
           </span>

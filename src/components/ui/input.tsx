@@ -7,7 +7,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
       <input
         type={type}
         className={cn(
-          'flex min-h-[40px] w-full rounded-lg border border-[#1E3356] bg-[#071021] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-50',
+          'flex min-h-[40px] w-full rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-solid)] px-3 py-2 text-sm text-[var(--mt-text)] placeholder:text-[var(--mt-text-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 dark:focus-visible:ring-violet-400/55 focus-visible:border-sky-500 dark:focus-visible:border-violet-400 disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
           className
         )}
         ref={ref}
@@ -25,7 +25,7 @@ export const Textarea = React.forwardRef<
   return (
     <textarea
       className={cn(
-        'flex min-h-[80px] w-full rounded-lg border border-[#1E3356] bg-[#071021] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-50',
+        'flex min-h-[80px] w-full rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-solid)] px-3 py-2 text-sm text-[var(--mt-text)] placeholder:text-[var(--mt-text-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 dark:focus-visible:ring-violet-400/55 focus-visible:border-sky-500 dark:focus-visible:border-violet-400 disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
         className
       )}
       ref={ref}

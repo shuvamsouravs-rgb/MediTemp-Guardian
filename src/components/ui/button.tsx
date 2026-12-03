@@ -3,17 +3,21 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/src/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 disabled:pointer-events-none disabled:opacity-50 shrink-0 cursor-pointer',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 dark:focus-visible:ring-violet-400/70 disabled:pointer-events-none disabled:opacity-50 shrink-0 cursor-pointer',
   {
     variants: {
       variant: {
-        default: 'bg-cyan-500 text-slate-950 hover:bg-cyan-400 font-semibold',
-        secondary: 'bg-[#122340] text-slate-100 border border-[#1E3356] hover:bg-[#182E54] hover:border-[#2B4878]',
-        outline: 'border border-[#1E3356] bg-transparent text-slate-200 hover:bg-[#10203C] hover:text-white',
-        ghost: 'text-slate-300 hover:bg-[#10203C] hover:text-white',
-        destructive: 'bg-red-600/90 text-white hover:bg-red-500',
-        warning: 'bg-amber-500 text-slate-950 hover:bg-amber-400 font-semibold',
-        success: 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 font-semibold',
+        default:
+          'bg-sky-600 text-white hover:bg-sky-700 shadow-sm dark:bg-violet-600 dark:text-white dark:hover:bg-violet-500 dark:shadow-[0_0_20px_-4px_rgba(139,92,246,0.55)] font-semibold',
+        secondary:
+          'bg-[var(--mt-surface-alt)] text-[var(--mt-text)] border border-[var(--mt-border)] hover:bg-[var(--mt-surface-hover)] hover:border-[var(--mt-border-strong)]',
+        outline:
+          'border border-[var(--mt-border)] bg-transparent text-[var(--mt-text)] hover:bg-[var(--mt-surface-alt)]',
+        ghost:
+          'text-[var(--mt-text-muted)] hover:bg-[var(--mt-surface-alt)] hover:text-[var(--mt-text)]',
+        destructive: 'bg-red-600 text-white hover:bg-red-500 shadow-sm',
+        warning: 'bg-amber-500 text-slate-950 hover:bg-amber-400 font-semibold shadow-sm',
+        success: 'bg-emerald-600 text-white hover:bg-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400 font-semibold shadow-sm',
       },
       size: {
         default: 'min-h-[40px] px-4 py-2',

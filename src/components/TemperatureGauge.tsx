@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { SafetyStatus } from '@/shared/safety';
+import { useTheme } from '@/src/context/ThemeContext';
 
 interface TemperatureGaugeProps {
   temperature: number | null;
@@ -19,6 +20,9 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
   size = 'md',
 }) => {
   const glowId = useId().replace(/:/g, '');
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === 'dark';
+
   const span = Math.max(1, maxTemp - minTemp);
   const scaleMin = minTemp - span * 0.45;
   const scaleMax = maxTemp + span * 0.45;
@@ -27,7 +31,6 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
   const toAngle = (val: number) => {
     const clamped = Math.max(scaleMin, Math.min(scaleMax, val));
     const pct = (clamped - scaleMin) / totalSpan;
-    // Arc sweeps from -125 deg to +125 deg
     return -125 + pct * 250;
   };
 
@@ -73,7 +76,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
 
   const glowColor =
     status === 'SAFE'
-      ? 'rgba(16, 185, 129, 0.22)'
+      ? 'rgba(16, 185, 129, 0.25)'
       : status === 'WARNING'
       ? 'rgba(245, 158, 11, 0.25)'
       : status === 'CRITICAL'
@@ -99,7 +102,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
         <path
           d={describeArc(-125, 125)}
           fill="none"
-          stroke="#132647"
+          stroke={isDark ? '#1E1B4B' : '#DBEAFE'}
           strokeWidth={strokeWidth}
           strokeLinecap="round"
         />
@@ -172,7 +175,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
               y1={inner.y}
               x2={outer.x}
               y2={outer.y}
-              stroke="#E2E8F0"
+              stroke={isDark ? '#E2E8F0' : '#0B1E3B'}
               strokeWidth={2}
               strokeLinecap="round"
             />
@@ -192,7 +195,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
           x={cx}
           y={cy - 4}
           textAnchor="middle"
-          className="font-mono font-bold fill-white tabular-nums"
+          className="font-mono font-bold fill-[var(--mt-text)] tabular-nums"
           style={{ fontSize: size === 'lg' ? '48px' : '38px' }}
         >
           {temperature !== null ? `${temperature.toFixed(1)}°` : '--.-°'}
@@ -201,7 +204,7 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
           x={cx}
           y={cy + 24}
           textAnchor="middle"
-          className="font-mono fill-slate-400"
+          className="font-mono fill-[var(--mt-text-muted)]"
           style={{ fontSize: size === 'lg' ? '14px' : '12px' }}
         >
           {temperature !== null ? 'CELSIUS (°C)' : 'NO SENSOR SIGNAL'}
@@ -219,9 +222,9 @@ export const TemperatureGauge: React.FC<TemperatureGaugeProps> = ({
       </svg>
 
       {/* Bottom Scale Legend */}
-      <div className="flex items-center justify-between w-full max-w-[240px] -mt-3 text-xs font-mono text-slate-400 tabular-nums">
+      <div className="flex items-center justify-between w-full max-w-[240px] -mt-3 text-xs font-mono text-[var(--mt-text-muted)] tabular-nums">
         <span>Min {minTemp.toFixed(1)}°C</span>
-        <span className="text-slate-600">·</span>
+        <span className="text-[var(--mt-text-subtle)]">·</span>
         <span>Max {maxTemp.toFixed(1)}°C</span>
       </div>
     </div>
