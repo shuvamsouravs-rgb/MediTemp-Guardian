@@ -1,17 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  APILoadingStatus,
-  APIProvider,
-  AdvancedMarker,
-  ColorScheme,
-  InfoWindow,
-  Map as GoogleMap,
-  Polyline,
-  useAdvancedMarkerRef,
-  useApiLoadingStatus,
-  useMap,
-} from '@vis.gl/react-google-maps';
-import { AlertTriangle, Layers, MapPin, Navigation } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { MapPin, Navigation } from 'lucide-react';
 import {
   DeviceRecord,
   GpsTrailPoint,
@@ -64,12 +54,19 @@ interface ComputedRouteInfo {
   source?: string;
 }
 
-const GOOGLE_MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() ?? '';
-
 // Focused center & zoom for Eastern India (Odisha, West Bengal, Bihar, Jharkhand)
-const DEFAULT_EASTERN_INDIA_CENTER = { lat: 23.25, lng: 86.15 };
+const DEFAULT_EASTERN_INDIA_CENTER: [number, number] = [23.25, 86.15];
 const DEFAULT_EASTERN_INDIA_ZOOM = 6;
 const EASTERN_INDIA_STATE_SET = new Set<string>(EASTERN_INDIA_STATES);
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function getMarkerColors(status: SafetyStatus, gpsStatus?: string): MarkerVisual {
   if (gpsStatus === 'UNAVAILABLE' || gpsStatus === 'STALE' || status === 'SENSOR_ERROR') {
@@ -84,318 +81,183 @@ function getMarkerColors(status: SafetyStatus, gpsStatus?: string): MarkerVisual
   return { fill: '#10B981', border: '#6EE7B7', glyphColor: '#FFFFFF', label: 'SAFE' };
 }
 
-function MapCameraController({
-  entries,
-  selectedState,
-  focusedShipmentId,
-}: {
-  entries: MapShipmentEntry[];
-  selectedState: NortheastState | 'ALL';
-  focusedShipmentId: string | null;
-}) {
-  const map = useMap();
-  const lastCameraKeyRef = useRef<string>('');
-
-  useEffect(() => {
-    if (!map) return;
-
-    const cameraKey = `${selectedState}:${focusedShipmentId ?? 'none'}`;
-    if (lastCameraKeyRef.current === cameraKey) return;
-    lastCameraKeyRef.current = cameraKey;
-
-    if (focusedShipmentId) {
-      const target = entries.find((e) => e.shipment.id === focusedShipmentId);
-      const gps = target?.device?.last_gps;
-      if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
-        map.panTo({ lat: gps.latitude, lng: gps.longitude });
-        map.setZoom(9);
-        return;
-      }
-      if (typeof target?.shipment.origin_lat === 'number' && typeof target?.shipment.origin_lng === 'number') {
-        map.panTo({ lat: target.shipment.origin_lat, lng: target.shipment.origin_lng });
-        map.setZoom(8);
-        return;
-      }
-    }
-
-    if (selectedState !== 'ALL') {
-      const center = NORTHEAST_STATE_CENTERS[selectedState];
-      if (center) {
-        map.panTo({ lat: center.lat, lng: center.lng });
-        map.setZoom(7);
-        return;
-      }
-    }
-
-    map.panTo(DEFAULT_EASTERN_INDIA_CENTER);
-    map.setZoom(DEFAULT_EASTERN_INDIA_ZOOM);
-  }, [map, selectedState, focusedShipmentId, entries]);
-
-  return null;
+function createHubDivIcon(isDark: boolean): L.DivIcon {
+  const bg = isDark ? '#1E1B4B' : '#E0F2FE';
+  const border = isDark ? '#8B5CF6' : '#0284C7';
+  return L.divIcon({
+    className: '',
+    iconSize: [14, 14],
+    iconAnchor: [7, 7],
+    popupAnchor: [0, -8],
+    html: `<div style="width:12px;height:12px;border-radius:3px;transform:rotate(45deg);background-color:${bg};border:2px solid ${border};box-shadow:0 2px 6px rgba(2,132,199,0.35);"></div>`,
+  });
 }
 
-function HubMarkerWithInfoWindow({
-  hub,
-  isDark,
-  isOpen,
-  onOpen,
-  onClose,
-}: {
-  hub: NortheastHub;
-  isDark: boolean;
-  isOpen: boolean;
-  onOpen: () => void;
-  onClose: () => void;
-}) {
-  const [markerRef, marker] = useAdvancedMarkerRef();
+function createVehicleDivIcon(code: string, visual: MarkerVisual, isCritical: boolean): L.DivIcon {
+  const shortCode = escapeHtml(code.slice(-2));
+  const pulseRing = isCritical
+    ? `<span class="animate-ping" style="position:absolute;inset:0;border-radius:9999px;background-color:rgba(239,68,68,0.35);"></span>`
+    : '';
 
-  return (
-    <>
-      <AdvancedMarker
-        ref={markerRef}
-        position={{ lat: hub.lat, lng: hub.lng }}
-        title={`${hub.name} (${hub.state})`}
-        anchorLeft="-50%"
-        anchorTop="-50%"
-        onClick={onOpen}
-        zIndex={100}
-      >
-        <div
-          style={{
-            width: '12px',
-            height: '12px',
-            borderRadius: '3px',
-            transform: 'rotate(45deg)',
-            backgroundColor: isDark ? '#1E1B4B' : '#E0F2FE',
-            border: `2px solid ${isDark ? '#8B5CF6' : '#0284C7'}`,
-            boxShadow: '0 2px 6px rgba(2, 132, 199, 0.35)',
-          }}
-        />
-      </AdvancedMarker>
-
-      {isOpen && marker && (
-        <InfoWindow anchor={marker} onCloseClick={onClose} maxWidth={250}>
-          <div className="text-xs space-y-1 p-0.5 min-w-[190px] text-slate-900 dark:text-slate-100">
-            <div className="font-bold text-sky-700 dark:text-violet-300">{hub.name}</div>
-            <div className="text-slate-600 dark:text-slate-300">
-              {hub.city}, {hub.district} · {hub.state}
-            </div>
-            <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-              {hub.facilityType} · {hub.lat.toFixed(4)}, {hub.lng.toFixed(4)}
-            </div>
-          </div>
-        </InfoWindow>
-      )}
-    </>
-  );
+  return L.divIcon({
+    className: '',
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+    popupAnchor: [0, -18],
+    html: `
+      <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+        ${pulseRing}
+        <div style="position:relative;width:30px;height:30px;border-radius:9999px;background-color:${visual.fill};border:2.5px solid ${visual.border};color:${visual.glyphColor};font-family:var(--font-mono);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(15,23,42,0.38);">
+          ${shortCode}
+        </div>
+      </div>
+    `,
+  });
 }
 
-function VehicleMarkerWithInfoWindow({
+function buildHubPopupHtml(hub: NortheastHub): string {
+  return `
+    <div class="text-xs space-y-1 p-0.5 min-w-[190px]">
+      <div class="font-bold text-sky-700 dark:text-violet-300">${escapeHtml(hub.name)}</div>
+      <div class="text-slate-600 dark:text-slate-300">
+        ${escapeHtml(hub.city)}, ${escapeHtml(hub.district)} · ${escapeHtml(hub.state)}
+      </div>
+      <div class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+        ${escapeHtml(hub.facilityType)} · ${hub.lat.toFixed(4)}, ${hub.lng.toFixed(4)}
+      </div>
+    </div>
+  `;
+}
+
+function buildVehiclePopupHtml({
   entry,
   visual,
-  isCritical,
   gpsAgeStale,
   routeMeta,
-  position,
-  isOpen,
-  onOpen,
-  onClose,
-  onInspect,
+  canInspect,
 }: {
   entry: MapShipmentEntry;
   visual: MarkerVisual;
-  isCritical: boolean;
   gpsAgeStale: boolean;
   routeMeta?: ComputedRouteInfo;
-  position: { lat: number; lng: number };
-  isOpen: boolean;
-  onOpen: () => void;
-  onClose: () => void;
-  onInspect?: () => void;
-}) {
-  const [markerRef, marker] = useAdvancedMarkerRef();
+  canInspect: boolean;
+}): string {
   const { shipment, device, medicine } = entry;
   const gps = device?.last_gps;
 
-  return (
-    <>
-      <AdvancedMarker
-        ref={markerRef}
-        position={position}
-        title={`${shipment.shipment_code} — ${shipment.driver_name} (${visual.label})`}
-        anchorLeft="-50%"
-        anchorTop="-50%"
-        onClick={onOpen}
-        zIndex={isOpen ? 900 : 500}
-      >
-        <div className="relative w-9 h-9 flex items-center justify-center cursor-pointer">
-          {isCritical && (
-            <span
-              className="absolute inset-0 rounded-full animate-ping"
-              style={{ backgroundColor: 'rgba(239, 68, 68, 0.35)' }}
-            />
-          )}
-          <div
-            style={{
-              position: 'relative',
-              width: '30px',
-              height: '30px',
-              borderRadius: '9999px',
-              backgroundColor: visual.fill,
-              border: `2.5px solid ${visual.border}`,
-              color: visual.glyphColor,
-              fontFamily: 'var(--font-mono)',
-              fontSize: '11px',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 6px 16px rgba(15, 23, 42, 0.38)',
-            }}
-          >
-            {shipment.shipment_code.slice(-2)}
-          </div>
+  const tempText =
+    device?.sensor_connected && device.current_temperature !== null
+      ? `${device.current_temperature.toFixed(1)} °C`
+      : 'Sensor Error';
+
+  const safeLimitsText = medicine
+    ? `${medicine.min_temperature.toFixed(1)}°C – ${medicine.max_temperature.toFixed(1)}°C`
+    : '—';
+
+  const gpsCoordsText = gps
+    ? `${gps.latitude.toFixed(4)}, ${gps.longitude.toFixed(4)} (±${gps.accuracy_m}m)`
+    : 'Unavailable';
+
+  const signalLabel = gpsAgeStale
+    ? 'Last Known / Stale'
+    : gps?.is_simulated
+    ? 'Simulated GPS'
+    : 'Live Hardware GPS';
+
+  const lastUpdate = formatISTDateTime(gps?.recorded_at ?? device?.last_seen);
+
+  const routeEstHtml = routeMeta?.distanceKm
+    ? `<div>Route Est: ${routeMeta.distanceKm} km${
+        routeMeta.durationMinutes
+          ? ` · ${Math.round(routeMeta.durationMinutes / 60)}h ${routeMeta.durationMinutes % 60}m`
+          : ''
+      }</div>`
+    : '';
+
+  const inspectButtonHtml = canInspect
+    ? `<button
+         type="button"
+         data-inspect-shipment="${escapeHtml(shipment.id)}"
+         class="mt-1.5 w-full py-1.5 px-2.5 rounded-md bg-sky-600 hover:bg-sky-700 dark:bg-violet-600 dark:hover:bg-violet-700 text-white font-semibold text-[11px] cursor-pointer"
+       >
+         Inspect Shipment &amp; History
+       </button>`
+    : '';
+
+  return `
+    <div class="text-xs space-y-1.5 min-w-[235px] p-0.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-mono font-bold text-sky-700 dark:text-violet-300">
+          ${escapeHtml(shipment.shipment_code)}
+        </span>
+        <span
+          class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white"
+          style="background-color:${visual.fill}"
+        >
+          ${escapeHtml(visual.label)}
+        </span>
+      </div>
+
+      <div class="font-semibold">
+        ${escapeHtml(shipment.driver_name)} · ${escapeHtml(shipment.vehicle_id)}
+      </div>
+      <div class="text-slate-600 dark:text-slate-300">
+        ${escapeHtml(medicine?.medicine_name ?? 'Medicine Payload')}
+      </div>
+      <div class="text-[11px]">
+        ${escapeHtml(shipment.origin)} → ${escapeHtml(shipment.destination)}
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 border-t border-slate-200 dark:border-slate-700 pt-1.5">
+        <div>
+          <div class="text-[10px] text-slate-500 dark:text-slate-400">Temperature</div>
+          <div class="font-mono font-bold">${escapeHtml(tempText)}</div>
         </div>
-      </AdvancedMarker>
+        <div>
+          <div class="text-[10px] text-slate-500 dark:text-slate-400">Safe Limits</div>
+          <div class="font-mono">${escapeHtml(safeLimitsText)}</div>
+        </div>
+      </div>
 
-      {isOpen && marker && (
-        <InfoWindow anchor={marker} onCloseClick={onClose} maxWidth={290}>
-          <div className="text-xs space-y-1.5 min-w-[235px] p-0.5 text-slate-900 dark:text-slate-100">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono font-bold text-sky-700 dark:text-violet-300">
-                {shipment.shipment_code}
-              </span>
-              <span
-                className="px-1.5 py-0.5 rounded text-[10px] font-bold text-white"
-                style={{ backgroundColor: visual.fill }}
-              >
-                {visual.label}
-              </span>
-            </div>
+      <div class="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5 border-t border-slate-200 dark:border-slate-700 pt-1.5">
+        <div>GPS: ${escapeHtml(gpsCoordsText)}</div>
+        <div>Signal: ${escapeHtml(signalLabel)} · ${escapeHtml(device?.connection_status ?? 'OFFLINE')}</div>
+        <div>Last Update: ${escapeHtml(lastUpdate)}</div>
+        ${routeEstHtml}
+      </div>
 
-            <div className="font-semibold">
-              {shipment.driver_name} · {shipment.vehicle_id}
-            </div>
-            <div className="text-slate-600 dark:text-slate-300">
-              {medicine?.medicine_name ?? 'Medicine Payload'}
-            </div>
-            <div className="text-[11px]">
-              {shipment.origin} → {shipment.destination}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 border-t border-slate-200 dark:border-slate-700 pt-1.5">
-              <div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">Temperature</div>
-                <div className="font-mono font-bold">
-                  {device?.sensor_connected && device.current_temperature !== null
-                    ? `${device.current_temperature.toFixed(1)} °C`
-                    : 'Sensor Error'}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">Safe Limits</div>
-                <div className="font-mono">
-                  {medicine
-                    ? `${medicine.min_temperature.toFixed(1)}°C – ${medicine.max_temperature.toFixed(1)}°C`
-                    : '—'}
-                </div>
-              </div>
-            </div>
-
-            <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5 border-t border-slate-200 dark:border-slate-700 pt-1.5">
-              <div>
-                GPS:{' '}
-                {gps
-                  ? `${gps.latitude.toFixed(4)}, ${gps.longitude.toFixed(4)} (±${gps.accuracy_m}m)`
-                  : 'Unavailable'}
-              </div>
-              <div>
-                Signal:{' '}
-                {gpsAgeStale
-                  ? 'Last Known / Stale'
-                  : gps?.is_simulated
-                  ? 'Simulated GPS'
-                  : 'Live Hardware GPS'}{' '}
-                · {device?.connection_status ?? 'OFFLINE'}
-              </div>
-              <div>Last Update: {formatISTDateTime(gps?.recorded_at ?? device?.last_seen)}</div>
-              {routeMeta?.distanceKm && (
-                <div>
-                  Route Est: {routeMeta.distanceKm} km
-                  {routeMeta.durationMinutes
-                    ? ` · ${Math.round(routeMeta.durationMinutes / 60)}h ${routeMeta.durationMinutes % 60}m`
-                    : ''}
-                </div>
-              )}
-            </div>
-
-            {onInspect && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onClose();
-                  onInspect();
-                }}
-                className="mt-1.5 w-full py-1.5 px-2.5 rounded-md bg-sky-600 hover:bg-sky-700 dark:bg-violet-600 dark:hover:bg-violet-700 text-white font-semibold text-[11px] cursor-pointer"
-              >
-                Inspect Shipment &amp; History
-              </button>
-            )}
-          </div>
-        </InfoWindow>
-      )}
-    </>
-  );
+      ${inspectButtonHtml}
+    </div>
+  `;
 }
 
-function EasternIndiaGoogleMapInner({
+export const NortheastMap: React.FC<NortheastMapProps> = ({
   entries,
-  selectedState,
-  focusedShipmentId,
-  height,
-  nowMs,
-  staleTimeoutSeconds,
+  selectedState = 'ALL',
+  focusedShipmentId = null,
+  height = 420,
+  nowMs = Date.now(),
+  staleTimeoutSeconds = 20,
   onSelectShipment,
-  showHubs,
-}: Required<
-  Pick<
-    NortheastMapProps,
-    'entries' | 'selectedState' | 'focusedShipmentId' | 'height' | 'nowMs' | 'staleTimeoutSeconds' | 'showHubs'
-  >
-> & {
-  onSelectShipment?: (shipmentId: string) => void;
-}) {
+  showHubs = true,
+}) => {
   const { resolvedTheme } = useTheme();
   const { fetchRoute } = useMediTemp();
-  const apiStatus = useApiLoadingStatus();
 
-  const [basemapStyle, setBasemapStyle] = useState<'roadmap' | 'hybrid'>('roadmap');
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const hubsLayerRef = useRef<L.LayerGroup | null>(null);
+  const routesLayerRef = useRef<L.LayerGroup | null>(null);
+  const vehicleMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+  const endpointLayerRef = useRef<L.LayerGroup | null>(null);
+  const lastCameraKeyRef = useRef<string>('');
+  const onSelectShipmentRef = useRef(onSelectShipment);
+  onSelectShipmentRef.current = onSelectShipment;
+
   const [routeMetaMap, setRouteMetaMap] = useState<Record<string, ComputedRouteInfo>>({});
-  const [openPopupKey, setOpenPopupKey] = useState<string | null>(null);
   const requestedRoutesRef = useRef<Record<string, boolean>>({});
 
-  const initialCamera = useMemo(() => {
-    if (focusedShipmentId) {
-      const target = entries.find((e) => e.shipment.id === focusedShipmentId);
-      const gps = target?.device?.last_gps;
-      if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
-        return { center: { lat: gps.latitude, lng: gps.longitude }, zoom: 9 };
-      }
-      if (typeof target?.shipment.origin_lat === 'number' && typeof target?.shipment.origin_lng === 'number') {
-        return { center: { lat: target.shipment.origin_lat, lng: target.shipment.origin_lng }, zoom: 8 };
-      }
-    }
-    if (selectedState !== 'ALL') {
-      const center = NORTHEAST_STATE_CENTERS[selectedState];
-      if (center) {
-        return { center: { lat: center.lat, lng: center.lng }, zoom: 7 };
-      }
-    }
-    return { center: DEFAULT_EASTERN_INDIA_CENTER, zoom: DEFAULT_EASTERN_INDIA_ZOOM };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const isDark = resolvedTheme === 'dark';
 
   const evaluatedEntries = useMemo(() => {
     return entries.map((entry) => {
@@ -429,6 +291,104 @@ function EasternIndiaGoogleMapInner({
       selectedState === 'ALL' ? EASTERN_INDIA_STATE_SET.has(hub.state) : hub.state === selectedState
     );
   }, [showHubs, selectedState]);
+
+  // Initialize Leaflet Map with OpenStreetMap Standard (OSM Streets) ONLY
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!container || mapRef.current) return;
+
+    const map = L.map(container, {
+      center: DEFAULT_EASTERN_INDIA_CENTER,
+      zoom: DEFAULT_EASTERN_INDIA_ZOOM,
+      zoomControl: true,
+      minZoom: 4,
+      maxZoom: 19,
+    });
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map);
+
+    const routesLayer = L.layerGroup().addTo(map);
+    const hubsLayer = L.layerGroup().addTo(map);
+    const endpointLayer = L.layerGroup().addTo(map);
+
+    const handlePopupClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest<HTMLButtonElement>('button[data-inspect-shipment]');
+      if (!btn) return;
+      const shipmentId = btn.getAttribute('data-inspect-shipment');
+      if (shipmentId && onSelectShipmentRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        map.closePopup();
+        onSelectShipmentRef.current(shipmentId);
+      }
+    };
+
+    container.addEventListener('click', handlePopupClick);
+
+    mapRef.current = map;
+    routesLayerRef.current = routesLayer;
+    hubsLayerRef.current = hubsLayer;
+    endpointLayerRef.current = endpointLayer;
+
+    // Ensure proper sizing after mount
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 50);
+
+    return () => {
+      window.clearTimeout(resizeTimer);
+      container.removeEventListener('click', handlePopupClick);
+      vehicleMarkersRef.current.clear();
+      map.remove();
+      mapRef.current = null;
+      routesLayerRef.current = null;
+      hubsLayerRef.current = null;
+      endpointLayerRef.current = null;
+      lastCameraKeyRef.current = '';
+    };
+  }, []);
+
+  // Recalculate size when height prop changes
+  useEffect(() => {
+    mapRef.current?.invalidateSize();
+  }, [height]);
+
+  // Camera updates on state filter or focused shipment change
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const cameraKey = `${selectedState}:${focusedShipmentId ?? 'none'}`;
+    if (lastCameraKeyRef.current === cameraKey) return;
+    lastCameraKeyRef.current = cameraKey;
+
+    if (focusedShipmentId) {
+      const target = entries.find((e) => e.shipment.id === focusedShipmentId);
+      const gps = target?.device?.last_gps;
+      if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
+        map.setView([gps.latitude, gps.longitude], 9, { animate: true });
+        return;
+      }
+      if (typeof target?.shipment.origin_lat === 'number' && typeof target?.shipment.origin_lng === 'number') {
+        map.setView([target.shipment.origin_lat, target.shipment.origin_lng], 8, { animate: true });
+        return;
+      }
+    }
+
+    if (selectedState !== 'ALL') {
+      const center = NORTHEAST_STATE_CENTERS[selectedState];
+      if (center) {
+        map.setView([center.lat, center.lng], 7, { animate: true });
+        return;
+      }
+    }
+
+    map.setView(DEFAULT_EASTERN_INDIA_CENTER, DEFAULT_EASTERN_INDIA_ZOOM, { animate: true });
+  }, [selectedState, focusedShipmentId, entries]);
 
   // Fetch Road Routes via existing Backend Route API
   useEffect(() => {
@@ -464,267 +424,146 @@ function EasternIndiaGoogleMapInner({
     };
   }, [entries, fetchRoute]);
 
-  const handleMapClick = useCallback(() => {
-    setOpenPopupKey(null);
-  }, []);
+  // Render Regional Medical Hubs (Odisha, West Bengal, Bihar, Jharkhand)
+  useEffect(() => {
+    const hubsLayer = hubsLayerRef.current;
+    if (!hubsLayer) return;
 
-  const plannedStroke = resolvedTheme === 'dark' ? '#6366F1' : '#0284C7';
-  const isDark = resolvedTheme === 'dark';
+    hubsLayer.clearLayers();
+    const icon = createHubDivIcon(isDark);
 
-  if (apiStatus === APILoadingStatus.FAILED || apiStatus === APILoadingStatus.AUTH_FAILURE) {
-    return (
-      <div
-        style={{ height }}
-        className="w-full flex flex-col items-center justify-center gap-2 p-6 text-center bg-[var(--mt-surface-alt)] text-[var(--mt-text-muted)]"
-      >
-        <AlertTriangle className="h-7 w-7 text-amber-500" />
-        <p className="text-sm font-semibold text-[var(--mt-text)]">Unable to load Google Maps</p>
-        <p className="text-xs max-w-md">
-          Please check your network connection or Google Maps API key configuration.
-        </p>
-      </div>
-    );
-  }
+    for (const hub of visibleHubs) {
+      const marker = L.marker([hub.lat, hub.lng], {
+        icon,
+        title: `${hub.name} (${hub.state})`,
+        zIndexOffset: 100,
+      });
+      marker.bindPopup(buildHubPopupHtml(hub), { maxWidth: 260 });
+      marker.addTo(hubsLayer);
+    }
+  }, [visibleHubs, isDark]);
 
-  return (
-    <div style={{ height }} className="w-full relative isolate">
-      <GoogleMap
-        defaultCenter={initialCamera.center}
-        defaultZoom={initialCamera.zoom}
-        mapId="DEMO_MAP_ID"
-        mapTypeId={basemapStyle}
-        colorScheme={isDark ? ColorScheme.DARK : ColorScheme.LIGHT}
-        gestureHandling="greedy"
-        zoomControl={true}
-        mapTypeControl={false}
-        streetViewControl={false}
-        fullscreenControl={true}
-        internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
-        onClick={handleMapClick}
-        className="w-full h-full"
-        style={{ width: '100%', height: '100%' }}
-      >
-        <MapCameraController
-          entries={entries}
-          selectedState={selectedState}
-          focusedShipmentId={focusedShipmentId}
-        />
+  // Render Planned Routes, Live GPS Breadcrumb Trails, Endpoints & Clickable Vehicle Markers
+  useEffect(() => {
+    const map = mapRef.current;
+    const routesLayer = routesLayerRef.current;
+    const endpointLayer = endpointLayerRef.current;
+    if (!map || !routesLayer || !endpointLayer) return;
 
-        {/* Regional Medical Hubs (Odisha, West Bengal, Bihar, Jharkhand) */}
-        {visibleHubs.map((hub) => {
-          const popupKey = `hub:${hub.id}`;
-          return (
-            <HubMarkerWithInfoWindow
-              key={hub.id}
-              hub={hub}
-              isDark={isDark}
-              isOpen={openPopupKey === popupKey}
-              onOpen={() => setOpenPopupKey(popupKey)}
-              onClose={() => setOpenPopupKey((prev) => (prev === popupKey ? null : prev))}
-            />
-          );
-        })}
+    routesLayer.clearLayers();
+    endpointLayer.clearLayers();
 
-        {/* Planned Routes, Live GPS Breadcrumb Trails, Endpoints & Vehicle Markers */}
-        {evaluatedEntries.map(({ entry, evaluation, visual, gpsAgeStale }) => {
-          const s = entry.shipment;
-          const hasEndpoints =
-            typeof s.origin_lat === 'number' &&
-            typeof s.origin_lng === 'number' &&
-            typeof s.destination_lat === 'number' &&
-            typeof s.destination_lng === 'number';
+    const plannedStroke = isDark ? '#6366F1' : '#0284C7';
+    const activeIds = new Set<string>();
 
-          const computed = routeMetaMap[s.id];
-          const isOsrm = computed?.source === 'osrm_public';
-          const plannedPoints = computed?.path?.length
-            ? computed.path.map((p) => ({ lat: p.lat, lng: p.lng }))
-            : hasEndpoints
-            ? [
-                { lat: s.origin_lat!, lng: s.origin_lng! },
-                { lat: s.destination_lat!, lng: s.destination_lng! },
-              ]
-            : null;
+    for (const { entry, evaluation, visual, gpsAgeStale } of evaluatedEntries) {
+      const s = entry.shipment;
+      const hasEndpoints =
+        typeof s.origin_lat === 'number' &&
+        typeof s.origin_lng === 'number' &&
+        typeof s.destination_lat === 'number' &&
+        typeof s.destination_lng === 'number';
 
-          const trailPoints =
-            entry.gpsTrail.length > 1
-              ? entry.gpsTrail.map((p) => ({ lat: p.latitude, lng: p.longitude }))
-              : null;
+      const computed = routeMetaMap[s.id];
+      const isOsrm = computed?.source === 'osrm_public';
+      const plannedLatLngs: L.LatLngExpression[] | null = computed?.path?.length
+        ? computed.path.map((p) => [p.lat, p.lng])
+        : hasEndpoints
+        ? [
+            [s.origin_lat!, s.origin_lng!],
+            [s.destination_lat!, s.destination_lng!],
+          ]
+        : null;
 
-          const gps = entry.device?.last_gps;
-          const vehicleLat = gps?.latitude ?? s.origin_lat;
-          const vehicleLng = gps?.longitude ?? s.origin_lng;
-          const vehiclePopupKey = `vehicle:${s.id}`;
+      if (plannedLatLngs) {
+        L.polyline(plannedLatLngs, {
+          color: plannedStroke,
+          weight: isOsrm ? 3.5 : 2.5,
+          opacity: isOsrm ? 0.68 : 0.5,
+          dashArray: isOsrm ? undefined : '6 6',
+        }).addTo(routesLayer);
+      }
 
-          return (
-            <React.Fragment key={s.id}>
-              {plannedPoints && (
-                <Polyline
-                  path={plannedPoints}
-                  strokeColor={plannedStroke}
-                  strokeOpacity={isOsrm ? 0.65 : 0}
-                  strokeWeight={isOsrm ? 3.5 : 2}
-                  icons={
-                    isOsrm
-                      ? undefined
-                      : [
-                          {
-                            icon: {
-                              path: 'M 0,-1 0,1',
-                              strokeOpacity: 0.45,
-                              strokeColor: plannedStroke,
-                              scale: 2.5,
-                            },
-                            offset: '0',
-                            repeat: '12px',
-                          },
-                        ]
-                  }
-                />
-              )}
+      if (entry.gpsTrail.length > 1) {
+        const trailLatLngs: L.LatLngExpression[] = entry.gpsTrail.map((p) => [p.latitude, p.longitude]);
+        L.polyline(trailLatLngs, {
+          color: visual.fill,
+          weight: 4,
+          opacity: 0.92,
+        }).addTo(routesLayer);
+      }
 
-              {trailPoints && (
-                <Polyline
-                  path={trailPoints}
-                  strokeColor={visual.fill}
-                  strokeOpacity={0.92}
-                  strokeWeight={4}
-                />
-              )}
+      if (typeof s.origin_lat === 'number' && typeof s.origin_lng === 'number') {
+        L.circleMarker([s.origin_lat, s.origin_lng], {
+          radius: 6,
+          fillColor: '#06B6D4',
+          color: '#ffffff',
+          weight: 2,
+          fillOpacity: 1,
+        })
+          .bindTooltip(`Origin: ${s.origin}`)
+          .addTo(endpointLayer);
+      }
 
-              {typeof s.origin_lat === 'number' && typeof s.origin_lng === 'number' && (
-                <AdvancedMarker
-                  position={{ lat: s.origin_lat, lng: s.origin_lng }}
-                  title={`Origin: ${s.origin}`}
-                  anchorLeft="-50%"
-                  anchorTop="-50%"
-                  zIndex={200}
-                >
-                  <div
-                    style={{
-                      width: '12px',
-                      height: '12px',
-                      borderRadius: '9999px',
-                      backgroundColor: '#06B6D4',
-                      border: '2px solid #ffffff',
-                      boxShadow: '0 2px 6px rgba(15, 23, 42, 0.45)',
-                    }}
-                  />
-                </AdvancedMarker>
-              )}
+      if (typeof s.destination_lat === 'number' && typeof s.destination_lng === 'number') {
+        L.circleMarker([s.destination_lat, s.destination_lng], {
+          radius: 6,
+          fillColor: '#14B8A6',
+          color: '#ffffff',
+          weight: 2,
+          fillOpacity: 1,
+        })
+          .bindTooltip(`Destination: ${s.destination}`)
+          .addTo(endpointLayer);
+      }
 
-              {typeof s.destination_lat === 'number' && typeof s.destination_lng === 'number' && (
-                <AdvancedMarker
-                  position={{ lat: s.destination_lat, lng: s.destination_lng }}
-                  title={`Destination: ${s.destination}`}
-                  anchorLeft="-50%"
-                  anchorTop="-50%"
-                  zIndex={200}
-                >
-                  <div
-                    style={{
-                      width: '12px',
-                      height: '12px',
-                      borderRadius: '9999px',
-                      backgroundColor: '#14B8A6',
-                      border: '2px solid #ffffff',
-                      boxShadow: '0 2px 6px rgba(15, 23, 42, 0.45)',
-                    }}
-                  />
-                </AdvancedMarker>
-              )}
+      const gps = entry.device?.last_gps;
+      const vehicleLat = gps?.latitude ?? s.origin_lat;
+      const vehicleLng = gps?.longitude ?? s.origin_lng;
 
-              {typeof vehicleLat === 'number' && typeof vehicleLng === 'number' && (
-                <VehicleMarkerWithInfoWindow
-                  entry={entry}
-                  visual={visual}
-                  isCritical={evaluation.status === 'CRITICAL'}
-                  gpsAgeStale={gpsAgeStale}
-                  routeMeta={computed}
-                  position={{ lat: vehicleLat, lng: vehicleLng }}
-                  isOpen={openPopupKey === vehiclePopupKey}
-                  onOpen={() => setOpenPopupKey(vehiclePopupKey)}
-                  onClose={() => setOpenPopupKey((prev) => (prev === vehiclePopupKey ? null : prev))}
-                  onInspect={
-                    onSelectShipment
-                      ? () => {
-                          onSelectShipment(s.id);
-                        }
-                      : undefined
-                  }
-                />
-              )}
-            </React.Fragment>
-          );
-        })}
-      </GoogleMap>
+      if (typeof vehicleLat === 'number' && typeof vehicleLng === 'number') {
+        activeIds.add(s.id);
+        const icon = createVehicleDivIcon(s.shipment_code, visual, evaluation.status === 'CRITICAL');
+        const popupHtml = buildVehiclePopupHtml({
+          entry,
+          visual,
+          gpsAgeStale,
+          routeMeta: computed,
+          canInspect: Boolean(onSelectShipment),
+        });
 
-      {/* Map Type Switcher (Google Maps Roadmap / Satellite Hybrid) */}
-      <div className="absolute top-3 right-14 z-[10] flex items-center gap-1 rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-solid)]/90 backdrop-blur-md p-1 shadow-sm text-[11px]">
-        <Layers className="h-3.5 w-3.5 text-[var(--mt-accent-text)] ml-1.5 mr-0.5" />
-        <button
-          type="button"
-          onClick={() => setBasemapStyle('roadmap')}
-          className={`px-2 py-1 rounded-md font-medium transition-colors cursor-pointer ${
-            basemapStyle === 'roadmap'
-              ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)]'
-              : 'text-[var(--mt-text-muted)] hover:text-[var(--mt-text)]'
-          }`}
-        >
-          Map
-        </button>
-        <button
-          type="button"
-          onClick={() => setBasemapStyle('hybrid')}
-          className={`px-2 py-1 rounded-md font-medium transition-colors cursor-pointer ${
-            basemapStyle === 'hybrid'
-              ? 'bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)]'
-              : 'text-[var(--mt-text-muted)] hover:text-[var(--mt-text)]'
-          }`}
-        >
-          Satellite
-        </button>
-      </div>
-    </div>
-  );
-}
+        const existing = vehicleMarkersRef.current.get(s.id);
+        if (existing) {
+          existing.setLatLng([vehicleLat, vehicleLng]);
+          existing.setIcon(icon);
+          existing.setPopupContent(popupHtml);
+        } else {
+          const marker = L.marker([vehicleLat, vehicleLng], {
+            icon,
+            title: `${s.shipment_code} — ${s.driver_name} (${visual.label})`,
+            zIndexOffset: 500,
+          });
+          marker.bindPopup(popupHtml, { maxWidth: 300 });
+          marker.addTo(map);
+          vehicleMarkersRef.current.set(s.id, marker);
+        }
+      }
+    }
 
-export const NortheastMap: React.FC<NortheastMapProps> = ({
-  entries,
-  selectedState = 'ALL',
-  focusedShipmentId = null,
-  height = 420,
-  nowMs = Date.now(),
-  staleTimeoutSeconds = 20,
-  onSelectShipment,
-  showHubs = true,
-}) => {
+    // Remove markers for shipments no longer visible
+    for (const [id, marker] of vehicleMarkersRef.current.entries()) {
+      if (!activeIds.has(id)) {
+        marker.remove();
+        vehicleMarkersRef.current.delete(id);
+      }
+    }
+  }, [evaluatedEntries, routeMetaMap, isDark, onSelectShipment]);
+
   return (
     <div className="relative rounded-xl overflow-hidden border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] shadow-[var(--mt-shadow)]">
-      {!GOOGLE_MAPS_API_KEY ? (
-        <div
-          style={{ height }}
-          className="w-full flex flex-col items-center justify-center gap-2 p-6 text-center bg-[var(--mt-surface-alt)] text-[var(--mt-text-muted)]"
-        >
-          <AlertTriangle className="h-7 w-7 text-amber-500" />
-          <p className="text-sm font-semibold text-[var(--mt-text)]">Google Maps API Key Required</p>
-          <p className="text-xs max-w-md">
-            Configure <code className="font-mono">VITE_GOOGLE_MAPS_API_KEY</code> in your environment to render the Eastern India Google Map.
-          </p>
-        </div>
-      ) : (
-        <APIProvider apiKey={GOOGLE_MAPS_API_KEY} libraries={['marker']} language="en" region="IN">
-          <EasternIndiaGoogleMapInner
-            entries={entries}
-            selectedState={selectedState}
-            focusedShipmentId={focusedShipmentId}
-            height={height}
-            nowMs={nowMs}
-            staleTimeoutSeconds={staleTimeoutSeconds}
-            onSelectShipment={onSelectShipment}
-            showHubs={showHubs}
-          />
-        </APIProvider>
-      )}
+      <div style={{ height }} className="w-full relative isolate">
+        <div ref={mapContainerRef} className="w-full h-full z-0" />
+      </div>
 
       <MapLegendFooter />
     </div>
@@ -758,7 +597,7 @@ function MapLegendFooter() {
       </div>
       <div className="flex items-center gap-1.5 font-mono text-[var(--mt-text-muted)]">
         <Navigation className="h-3 w-3 text-emerald-500" />
-        Google Maps JavaScript API · Eastern India Focus
+        OpenStreetMap Standard (OSM Streets) · Eastern India Focus
       </div>
     </div>
   );
