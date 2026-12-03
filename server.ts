@@ -13,6 +13,7 @@ import {
   verifySessionToken,
 } from './server/auth.js';
 import { isAuthorityRole, UserRole } from './shared/safety.js';
+import { NORTHEAST_HUBS, NORTHEAST_STATE_CENTERS } from './shared/northeast.js';
 
 dotenv.config();
 
@@ -440,7 +441,7 @@ app.post('/api/esp32/heartbeat', (req, res) => {
     buzzer_active: updated?.buzzer_active ?? false,
     red_led_active: updated?.red_led_active ?? false,
     green_led_active: updated?.green_led_active ?? false,
-    alarm_repeat_interval_seconds: updated?.alarm_repeat_interval_seconds ?? 20,
+    alarm_repeat_interval_seconds: Math.max(20, Math.min(120, updated?.alarm_repeat_interval_seconds ?? 20)),
   });
 });
 
@@ -497,7 +498,7 @@ app.get('/api/esp32/config', (req, res) => {
     })),
     stale_timeout_seconds: state.settings.stale_timeout_seconds,
     gps_update_interval_seconds: state.settings.gps_update_interval_seconds ?? 10,
-    alarm_repeat_interval_seconds: state.settings.alarm_repeat_interval_seconds ?? 20,
+    alarm_repeat_interval_seconds: Math.max(20, Math.min(120, state.settings.alarm_repeat_interval_seconds ?? 20)),
     alarm: {
       buzzer: dev.buzzer_active,
       red_led: dev.red_led_active,
@@ -1087,17 +1088,71 @@ app.post('/api/users/:id/setup-token', (req, res) => {
   });
 });
 
-// Google Maps server-side configuration check & geocoding proxy (Eastern & Northeast India biased)
+// Free, License-Free Mapping Stack: OpenStreetMap Nominatim Geocoding + OSRM Public Road Routing
+// with built-in East & Northeast India Medical Hub Gazetteer fallback (Zero Paid/Licensed API Keys Required)
+const geocodeCache = new Map<
+  string,
+  { formatted_address: string; latitude: number; longitude: number; source: string }
+>();
+const routeCache = new Map<
+  string,
+  { path: Array<{ lat: number; lng: number }>; distanceKm: number; durationMinutes: number; source: string }
+>();
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function matchLocalRegionalPlace(rawAddress: string): {
+  formatted_address: string;
+  latitude: number;
+  longitude: number;
+  source: string;
+} | null {
+  const q = rawAddress.toLowerCase();
+  const hubMatch = NORTHEAST_HUBS.find(
+    (h) =>
+      q.includes(h.city.toLowerCase()) ||
+      q.includes(h.district.toLowerCase()) ||
+      q.includes(h.name.toLowerCase())
+  );
+  if (hubMatch) {
+    return {
+      formatted_address: `${hubMatch.name}, ${hubMatch.city}, ${hubMatch.district}, ${hubMatch.state}, India`,
+      latitude: hubMatch.lat,
+      longitude: hubMatch.lng,
+      source: 'local_hub_gazetteer',
+    };
+  }
+  for (const [stateName, center] of Object.entries(NORTHEAST_STATE_CENTERS)) {
+    if (q.includes(stateName.toLowerCase())) {
+      return {
+        formatted_address: `${stateName}, India`,
+        latitude: center.lat,
+        longitude: center.lng,
+        source: 'local_state_gazetteer',
+      };
+    }
+  }
+  return null;
+}
+
 app.get('/api/maps/config-status', (req, res) => {
   const session = requireAuth(req, res);
   if (!session) return;
-  const browserKey = process.env.VITE_GOOGLE_MAPS_API_KEY?.trim() || '';
-  const serverKey = process.env.GOOGLE_MAPS_SERVER_API_KEY?.trim() || browserKey;
-  const mapId = process.env.VITE_GOOGLE_MAPS_MAP_ID?.trim() || 'DEMO_MAP_ID';
   return res.json({
-    browser_key_configured: Boolean(browserKey),
-    server_key_configured: Boolean(serverKey),
-    map_id: mapId,
+    provider: 'openstreetmap_leaflet',
+    geocoder: 'nominatim_osm',
+    router: 'osrm_public',
+    requires_license_key: false,
+    ready: true,
   });
 });
 
@@ -1105,46 +1160,145 @@ app.post('/api/maps/geocode', async (req, res) => {
   const session = requireAuth(req, res);
   if (!session) return;
   const { address } = req.body ?? {};
-  if (typeof address !== 'string' || !address.trim()) {
-    return res.status(400).json({ error: 'Address is required for geocoding' });
+  if (typeof address !== 'string' || address.trim().length < 2 || address.trim().length > 300) {
+    return res.status(400).json({ error: 'Valid address (2-300 chars) is required for geocoding' });
   }
-  const serverKey = process.env.GOOGLE_MAPS_SERVER_API_KEY?.trim() || process.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
-  if (!serverKey) {
-    return res.status(503).json({ error: 'Google Maps Geocoding API key is not configured on the server.' });
-  }
-  try {
-    const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
-    url.searchParams.set('address', address.trim());
-    url.searchParams.set('region', 'in');
-    url.searchParams.set('components', 'country:IN');
-    url.searchParams.set('key', serverKey);
 
-    const resp = await fetch(url.toString());
-    if (!resp.ok) {
-      return res.status(502).json({ error: `Geocoding upstream error (${resp.status})` });
-    }
-    const data = (await resp.json()) as {
-      status?: string;
-      error_message?: string;
-      results?: Array<{
-        formatted_address?: string;
-        geometry?: { location?: { lat: number; lng: number } };
-      }>;
-    };
-    if (data.status !== 'OK' || !data.results?.length) {
-      return res.status(404).json({
-        error: data.error_message || `No matching Indian location found (${data.status || 'ZERO_RESULTS'})`,
-      });
-    }
-    const top = data.results[0];
-    return res.json({
-      formatted_address: top.formatted_address,
-      latitude: top.geometry?.location?.lat ?? null,
-      longitude: top.geometry?.location?.lng ?? null,
-    });
-  } catch (err) {
-    return res.status(502).json({ error: err instanceof Error ? err.message : 'Geocoding request failed' });
+  const normalized = address.trim();
+  const cacheKey = normalized.toLowerCase();
+  const cached = geocodeCache.get(cacheKey);
+  if (cached) {
+    return res.json(cached);
   }
+
+  try {
+    const url = new URL('https://nominatim.openstreetmap.org/search');
+    url.searchParams.set('q', normalized);
+    url.searchParams.set('format', 'jsonv2');
+    url.searchParams.set('countrycodes', 'in');
+    url.searchParams.set('limit', '1');
+
+    const resp = await fetch(url.toString(), {
+      headers: {
+        'User-Agent': 'MediTempGuardian/1.0 (University Cold-Chain Telemetry Project)',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (resp.ok) {
+      const results = (await resp.json()) as Array<{
+        display_name?: string;
+        lat?: string;
+        lon?: string;
+      }>;
+      const top = results?.[0];
+      const lat = top?.lat ? Number(top.lat) : NaN;
+      const lng = top?.lon ? Number(top.lon) : NaN;
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const resolved = {
+          formatted_address: top.display_name || normalized,
+          latitude: lat,
+          longitude: lng,
+          source: 'nominatim_osm',
+        };
+        if (geocodeCache.size >= 200) geocodeCache.clear();
+        geocodeCache.set(cacheKey, resolved);
+        return res.json(resolved);
+      }
+    }
+  } catch {
+    // Fall back gracefully to local East & Northeast India gazetteer when offline/rate-limited
+  }
+
+  const localFallback = matchLocalRegionalPlace(normalized);
+  if (localFallback) {
+    if (geocodeCache.size >= 200) geocodeCache.clear();
+    geocodeCache.set(cacheKey, localFallback);
+    return res.json(localFallback);
+  }
+
+  return res.status(404).json({
+    error: 'No matching Indian location found via OpenStreetMap Nominatim or regional hub directory',
+  });
+});
+
+app.post('/api/maps/route', async (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  const { originLat, originLng, destLat, destLng } = req.body ?? {};
+  const oLat = Number(originLat);
+  const oLng = Number(originLng);
+  const dLat = Number(destLat);
+  const dLng = Number(destLng);
+
+  const validIndiaLat = (v: number) => Number.isFinite(v) && v >= 5 && v <= 38;
+  const validIndiaLng = (v: number) => Number.isFinite(v) && v >= 67 && v <= 98;
+  if (!validIndiaLat(oLat) || !validIndiaLng(oLng) || !validIndiaLat(dLat) || !validIndiaLng(dLng)) {
+    return res.status(400).json({ error: 'Valid Indian origin and destination coordinates are required' });
+  }
+
+  const cacheKey = `${oLat.toFixed(4)},${oLng.toFixed(4)}->${dLat.toFixed(4)},${dLng.toFixed(4)}`;
+  const cached = routeCache.get(cacheKey);
+  if (cached) {
+    return res.json(cached);
+  }
+
+  try {
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${oLng},${oLat};${dLng},${dLat}?overview=simplified&geometries=geojson`;
+    const resp = await fetch(osrmUrl, {
+      headers: {
+        'User-Agent': 'MediTempGuardian/1.0 (University Cold-Chain Telemetry Project)',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (resp.ok) {
+      const data = (await resp.json()) as {
+        code?: string;
+        routes?: Array<{
+          distance?: number;
+          duration?: number;
+          geometry?: { coordinates?: Array<[number, number]> };
+        }>;
+      };
+      const top = data.routes?.[0];
+      const coords = top?.geometry?.coordinates;
+      if (data.code === 'Ok' && Array.isArray(coords) && coords.length > 1) {
+        const pathPoints = coords
+          .filter((pair) => Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1]))
+          .map(([lng, lat]) => ({ lat, lng }));
+        if (pathPoints.length > 1) {
+          const result = {
+            path: pathPoints,
+            distanceKm: Math.max(1, Math.round((top?.distance ?? 0) / 1000)),
+            durationMinutes: Math.max(5, Math.round((top?.duration ?? 0) / 60)),
+            source: 'osrm_public',
+          };
+          if (routeCache.size >= 200) routeCache.clear();
+          routeCache.set(cacheKey, result);
+          return res.json(result);
+        }
+      }
+    }
+  } catch {
+    // Graceful straight-corridor fallback if OSRM public server is unreachable offline
+  }
+
+  const distKm = Math.max(1, Math.round(haversineKm(oLat, oLng, dLat, dLng) * 1.25));
+  const fallback = {
+    path: [
+      { lat: oLat, lng: oLng },
+      { lat: dLat, lng: dLng },
+    ],
+    distanceKm: distKm,
+    durationMinutes: Math.max(10, Math.round((distKm / 36) * 60)),
+    source: 'corridor_fallback',
+  };
+  if (routeCache.size >= 200) routeCache.clear();
+  routeCache.set(cacheKey, fallback);
+  return res.json(fallback);
 });
 
 // Settings (Admin & Authority for operational settings; Admin for system security)
@@ -1170,9 +1324,12 @@ app.put('/api/settings', (req, res) => {
   }
   if (body.alarm_repeat_interval_seconds !== undefined) {
     const val = Number(body.alarm_repeat_interval_seconds);
-    if (Number.isFinite(val) && val >= 10 && val <= 120) {
-      patch.alarm_repeat_interval_seconds = Math.round(val);
+    if (!Number.isFinite(val) || val < 20 || val > 120) {
+      return res.status(400).json({
+        error: 'Warning / alarm time must be between 20 and 120 seconds (20s to 2 minutes)',
+      });
     }
+    patch.alarm_repeat_interval_seconds = Math.round(val);
   }
   if (typeof body.gps_simulation_enabled === 'boolean') {
     patch.gps_simulation_enabled = body.gps_simulation_enabled;

@@ -117,7 +117,7 @@ int selectedIdx = 0;
 float safeMinC = 2.0, safeMaxC = 8.0, warnMarginC = 0.5;
 bool alarmActive = false, alarmAcknowledged = false;
 unsigned long lastAlarmBeepMs = 0, lastPostMs = 0;
-const unsigned long ALARM_REPEAT_MS = 20000UL; // 20s repeating buzzer
+const unsigned long ALARM_REPEAT_MS = 20000UL; // 20s to 120s (20000UL - 120000UL) configurable repeat buzzer
 const unsigned long TELEMETRY_MS    = 5000UL;
 
 struct BufferedReading { float tempC; double lat; double lng; bool gpsFix; };
@@ -161,7 +161,7 @@ void loop() {
     delay(250);
   }
 
-  // Non-blocking 20s repeating buzzer until acknowledged
+  // Non-blocking repeating buzzer (20s-2 min) until acknowledged
   if (alarmActive && !alarmAcknowledged) {
     if (now - lastAlarmBeepMs >= ALARM_REPEAT_MS || lastAlarmBeepMs == 0) {
       lastAlarmBeepMs = now;
@@ -508,7 +508,7 @@ void loop() {
         <CardHeader>
           <CardTitle>ESP32 Wi-Fi / 4G HTTP Integration Guide (Mode B: Live IoT)</CardTitle>
           <CardDescription>
-            Stream DS18B20/DHT22 temperature, SSD1306 OLED status, NEO-6M GPS coordinates, medicine profile sync, 20-second repeating alarms, and offline queued batches.
+            Stream DS18B20/DHT22 temperature, SSD1306 OLED status, NEO-6M GPS coordinates, medicine profile sync, {state?.settings.alarm_repeat_interval_seconds ?? 20}s repeating alarms (20s–2m), and offline queued batches.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -516,7 +516,7 @@ void loop() {
             <TabsList>
               <TabsTrigger value="endpoints">API Endpoints</TabsTrigger>
               <TabsTrigger value="payload">JSON Payloads</TabsTrigger>
-              <TabsTrigger value="arduino">ESP32 + OLED + GPS + 20s Alarm Sketch</TabsTrigger>
+              <TabsTrigger value="arduino">ESP32 + OLED + GPS + Repeating Alarm Sketch</TabsTrigger>
             </TabsList>
 
             <TabsContent value="endpoints" className="space-y-3 text-xs">
@@ -549,7 +549,7 @@ void loop() {
                   <span className="text-emerald-600 dark:text-emerald-400 font-bold">GET</span> {baseOrigin}/api/esp32/config?device_id=MTG-ESP32-001
                 </p>
                 <p className="text-[var(--mt-text-muted)] font-sans">
-                  Retrieves assigned shipment, medicine thresholds, regional medicine list, GPS update interval, and 20s alarm repeat interval.
+                  Retrieves assigned shipment, medicine thresholds, regional medicine list, GPS update interval, and warning/alarm repeat interval (20s–2 min).
                 </p>
               </div>
               <div className="rounded-lg bg-[var(--mt-surface-alt)] border border-[var(--mt-border)] p-3 font-mono space-y-2">

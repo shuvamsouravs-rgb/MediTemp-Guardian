@@ -34,7 +34,17 @@ import {
 } from '@/src/components/ui/dialog';
 import { Input } from '@/src/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/src/components/ui/select';
+import { Slider } from '@/src/components/ui/slider';
 import { Switch } from '@/src/components/ui/switch';
+
+function formatSecondsCompact(sec: number): string {
+  if (!Number.isFinite(sec)) return '20s';
+  const clamped = Math.max(20, Math.min(120, Math.round(sec)));
+  if (clamped < 60) return `${clamped}s`;
+  const mins = Math.floor(clamped / 60);
+  const rem = clamped % 60;
+  return rem === 0 ? `${mins} min (${clamped}s)` : `${mins}m ${rem}s (${clamped}s)`;
+}
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -108,8 +118,8 @@ export const SettingsPage: React.FC = () => {
       toast.error('GPS update interval must be between 5 and 300 seconds');
       return;
     }
-    if (!Number.isFinite(alarmNum) || alarmNum < 10 || alarmNum > 120) {
-      toast.error('Alarm repeat interval must be between 10 and 120 seconds');
+    if (!Number.isFinite(alarmNum) || alarmNum < 20 || alarmNum > 120) {
+      toast.error('Warning / alarm time must be between 20 seconds and 2 minutes (120 seconds)');
       return;
     }
     const ok = await updateSettings({
@@ -233,7 +243,7 @@ export const SettingsPage: React.FC = () => {
             Appearance &amp; Theme Preference
           </CardTitle>
           <CardDescription>
-            Applies instantly across every dashboard, chart, Google Map, modal, and login screen without reloading.
+            Applies instantly across every dashboard, chart, interactive Leaflet map, modal, and login screen without reloading.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -351,7 +361,9 @@ export const SettingsPage: React.FC = () => {
               <label className="flex items-center justify-between text-xs cursor-pointer">
                 <div>
                   <p className="font-medium text-[var(--mt-text)]">Browser Audible Alert Chime</p>
-                  <p className="text-[var(--mt-text-subtle)]">Plays Web Audio alarm tone on initial alert &amp; 20s repeats.</p>
+                  <p className="text-[var(--mt-text-subtle)]">
+                    Plays Web Audio alarm tone on initial alert &amp; {state?.settings.alarm_repeat_interval_seconds ?? 20}s repeats.
+                  </p>
                 </div>
                 <Switch
                   checked={Boolean(state?.settings.sound_alerts_enabled)}
@@ -367,15 +379,15 @@ export const SettingsPage: React.FC = () => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Sliders className="h-4 w-4 text-[var(--mt-accent-text)]" />
-              Watchdog, GPS &amp; Alarm Interval Configuration
+              Watchdog, GPS &amp; Warning Time Configuration
             </CardTitle>
             <CardDescription>
-              Configure sensor staleness timeout, GPS fix cadence, 20s repeating alarm interval, and LAN endpoint.
+              Configure sensor staleness timeout, GPS fix cadence, warning / alarm repeat time (20s – 2 min), and LAN endpoint.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSaveThresholds} className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <form onSubmit={handleSaveThresholds} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-[var(--mt-text)] font-medium block mb-1">Stale Timeout (s)</label>
                   <Input
@@ -396,15 +408,67 @@ export const SettingsPage: React.FC = () => {
                     onChange={(e) => setGpsInterval(e.target.value)}
                   />
                 </div>
-                <div>
-                  <label className="text-[var(--mt-text)] font-medium block mb-1">Alarm Repeat (s)</label>
+              </div>
+
+              <div className="rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[var(--mt-text)] font-medium">
+                    Warning / Alarm Time (20s – 2 min)
+                  </label>
+                  <span className="font-mono font-semibold text-[var(--mt-accent-text)]">
+                    {formatSecondsCompact(Number(alarmRepeat) || 20)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="flex-1">
+                    <Slider
+                      min={20}
+                      max={120}
+                      step={5}
+                      value={[Math.max(20, Math.min(120, Math.round(Number(alarmRepeat) || 20)))]}
+                      onValueChange={([val]) => setAlarmRepeat(String(val))}
+                      aria-label="Warning and alarm repeat interval in seconds"
+                    />
+                  </div>
                   <Input
                     type="number"
-                    min={10}
+                    min={20}
                     max={120}
+                    className="w-24 font-mono"
                     value={alarmRepeat}
                     onChange={(e) => setAlarmRepeat(e.target.value)}
                   />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-[var(--mt-text-muted)]">
+                    Controls warning repeat cooldown &amp; unacknowledged alarm interval (20s to 120s).
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {[
+                      { label: '20s', val: 20 },
+                      { label: '45s', val: 45 },
+                      { label: '1 min', val: 60 },
+                      { label: '2 min', val: 120 },
+                    ].map((preset) => {
+                      const active = Number(alarmRepeat) === preset.val;
+                      return (
+                        <button
+                          key={preset.val}
+                          type="button"
+                          onClick={() => setAlarmRepeat(String(preset.val))}
+                          className={`px-2 py-1 rounded-md text-[11px] font-mono border transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[var(--mt-border-strong)] bg-[var(--mt-accent-soft)] text-[var(--mt-accent-text)] font-semibold'
+                              : 'border-[var(--mt-border)] bg-[var(--mt-surface-solid)] text-[var(--mt-text-muted)] hover:text-[var(--mt-text)]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
@@ -415,7 +479,7 @@ export const SettingsPage: React.FC = () => {
                 <Input value={localUrl} onChange={(e) => setLocalUrl(e.target.value)} />
               </div>
 
-              <Button type="submit">Save Watchdog &amp; Alarm Settings</Button>
+              <Button type="submit">Save Watchdog &amp; Warning Settings</Button>
             </form>
           </CardContent>
         </Card>
@@ -505,7 +569,7 @@ export const SettingsPage: React.FC = () => {
                 <p className="text-[var(--mt-text-muted)] mt-1">
                   {isSupabaseConfigured
                     ? 'Connected to configured Supabase project via environment variables.'
-                    : 'Running with persistent server state, role-scoped WebSockets, one-time setup tokens, and SQL migration 003.'}
+                    : 'Running with persistent server state, role-scoped WebSockets, one-time setup tokens, and license-free OpenStreetMap + Leaflet + OSRM + Nominatim mapping.'}
                 </p>
               </div>
             </div>

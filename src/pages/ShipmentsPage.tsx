@@ -131,7 +131,7 @@ export const ShipmentsPage: React.FC = () => {
       setOriginLng(result.longitude);
       toast.success(`Resolved origin coordinates (${result.latitude.toFixed(4)}, ${result.longitude.toFixed(4)})`);
     } else {
-      toast.info('Google Geocoding API key not configured or address unresolved — using regional hub coordinates.');
+      toast.info('Address unresolved via OpenStreetMap Nominatim — using regional hub coordinates.');
     }
   };
 
@@ -144,7 +144,7 @@ export const ShipmentsPage: React.FC = () => {
       setDestinationLng(result.longitude);
       toast.success(`Resolved destination coordinates (${result.latitude.toFixed(4)}, ${result.longitude.toFixed(4)})`);
     } else {
-      toast.info('Google Geocoding API key not configured or address unresolved — using regional hub coordinates.');
+      toast.info('Address unresolved via OpenStreetMap Nominatim — using regional hub coordinates.');
     }
   };
 

@@ -192,7 +192,7 @@ export const LoginPortalPage: React.FC = () => {
                   </p>
                   <p className="flex items-start gap-2">
                     <CheckCircle2 className="h-4 w-4 text-sky-600 dark:text-violet-400 shrink-0 mt-0.5" />
-                    <span>Offline weak-network queue, Google Maps route GPS, authority hotline &amp; issue reporting</span>
+                    <span>Offline weak-network queue, OpenStreetMap + OSRM route GPS, authority hotline &amp; issue reporting</span>
                   </p>
                 </div>
                 <p className="text-[11px] text-[var(--mt-text-subtle)]">
@@ -217,7 +217,7 @@ export const LoginPortalPage: React.FC = () => {
                 <div className="space-y-2 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-alt)] p-3.5">
                   <p className="flex items-start gap-2">
                     <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-purple-400 shrink-0 mt-0.5" />
-                    <span>Google Maps regional GPS tracking with Green / Orange / Red / Gray markers &amp; trails</span>
+                    <span>OpenStreetMap + OSRM GPS tracking with Green / Orange / Red / Gray markers &amp; trails</span>
                   </p>
                   <p className="flex items-start gap-2">
                     <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-purple-400 shrink-0 mt-0.5" />

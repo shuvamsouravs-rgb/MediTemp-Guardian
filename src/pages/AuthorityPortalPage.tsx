@@ -299,7 +299,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
         ))}
       </div>
 
-      {/* Row 2: Google Maps Regional View + Authority Alert Queue */}
+      {/* Row 2: OpenStreetMap Regional View + Authority Alert Queue */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         <Card className="xl:col-span-8 flex flex-col">
           <CardHeader className="pb-3">
@@ -352,7 +352,7 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
               )}
             </div>
             <CardDescription>
-              Driver acknowledgment stops the 20s buzzer; excursions remain monitored until recovered.
+              Driver acknowledgment stops the {state?.settings.alarm_repeat_interval_seconds ?? 20}s buzzer; excursions remain monitored until recovered.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex-1 space-y-2.5 max-h-[455px] overflow-y-auto pr-1">

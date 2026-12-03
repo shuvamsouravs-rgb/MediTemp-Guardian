@@ -1184,7 +1184,7 @@ export class MediTempStore {
       devices: (parsed.devices || seed.devices).map((d) => ({
         ...d,
         device_token_hash: d.device_token_hash || envTokenHash,
-        alarm_repeat_interval_seconds: d.alarm_repeat_interval_seconds ?? 20,
+        alarm_repeat_interval_seconds: Math.max(20, Math.min(120, Math.round(d.alarm_repeat_interval_seconds ?? 20))),
         gps_module_connected: d.gps_module_connected ?? true,
       })),
       shipments: parsed.shipments || seed.shipments,
@@ -1197,7 +1197,10 @@ export class MediTempStore {
       settings: {
         ...seed.settings,
         ...(parsed.settings || {}),
-        alarm_repeat_interval_seconds: parsed.settings?.alarm_repeat_interval_seconds ?? 20,
+        alarm_repeat_interval_seconds: Math.max(
+          20,
+          Math.min(120, Math.round(parsed.settings?.alarm_repeat_interval_seconds ?? 20))
+        ),
         gps_update_interval_seconds: parsed.settings?.gps_update_interval_seconds ?? 10,
         gps_simulation_enabled: parsed.settings?.gps_simulation_enabled ?? true,
         region_focus: 'East & Northeast India',
@@ -1854,7 +1857,10 @@ export class MediTempStore {
         buzzer: dev.buzzer_active,
         red_led: dev.red_led_active,
         green_led: dev.green_led_active,
-        repeat_interval_seconds: this.db.settings.alarm_repeat_interval_seconds ?? 20,
+        repeat_interval_seconds: Math.max(
+          20,
+          Math.min(120, Math.round(this.db.settings.alarm_repeat_interval_seconds ?? 20))
+        ),
       },
       pending_commands: pendingCommands,
     };
@@ -2039,10 +2045,13 @@ export class MediTempStore {
 
     if (evaluation.status === 'SAFE') return;
 
-    const repeatInterval = this.db.settings.alarm_repeat_interval_seconds ?? 20;
+    const repeatInterval = Math.max(
+      20,
+      Math.min(120, Math.round(this.db.settings.alarm_repeat_interval_seconds ?? 20))
+    );
 
     // For CRITICAL temperature events:
-    // If an unacknowledged CRITICAL alert already exists for this ongoing excursion, keep repeating that single event every 20s rather than duplicating it.
+    // If an unacknowledged CRITICAL alert already exists for this ongoing excursion, keep repeating that single event on repeatInterval rather than duplicating it.
     // If the previous critical alert was acknowledged AND temperature remained critical, do NOT spawn a new buzzer event until temperature recovers to SAFE and a NEW independent event occurs!
     if (evaluation.status === 'CRITICAL') {
       const existingUnackCritical = this.db.alerts.find(
@@ -2077,13 +2086,13 @@ export class MediTempStore {
         return;
       }
     } else {
-      // WARNING / ERROR deduplication
+      // WARNING / ERROR deduplication using configured warning interval (20s - 2m)
       const recentSame = this.db.alerts.find(
         (a) =>
           a.shipment_id === shipment.id &&
           a.severity === (evaluation.status === 'SENSOR_ERROR' ? 'ERROR' : evaluation.status) &&
           !a.acknowledged &&
-          Date.now() - Date.parse(a.created_at) < 45_000
+          Date.now() - Date.parse(a.created_at) < repeatInterval * 1000
       );
       if (prevStatus === evaluation.status && recentSame) return;
     }
@@ -2139,7 +2148,7 @@ export class MediTempStore {
         shipment_id: shipment.id,
         event_type: 'TEMP_ALERT',
         title: `Critical ${alertType === 'HIGH_TEMP_EXCURSION' ? 'High' : 'Low'} Temperature Excursion`,
-        detail: `${temperature?.toFixed(1)}°C recorded. Repeating 20s alarm activated until driver acknowledgment.`,
+        detail: `${temperature?.toFixed(1)}°C recorded. Repeating ${repeatInterval}s alarm activated until driver acknowledgment.`,
         actor_name: dev.id,
         created_at: nowIso,
       });
@@ -2148,6 +2157,7 @@ export class MediTempStore {
         shipment_id: shipment.id,
         device_id: dev.id,
         repeat_count: 1,
+        repeat_interval_seconds: repeatInterval,
         temperature,
       });
     }
@@ -2156,13 +2166,17 @@ export class MediTempStore {
   }
 
   /**
-   * Non-blocking 20-second repeating alarm scheduler.
-   * Runs every 2 seconds on the server and re-triggers any unacknowledged CRITICAL alert every 20s.
+   * Non-blocking repeating alarm scheduler (20s to 120s).
+   * Runs every 2 seconds on the server and re-triggers any unacknowledged CRITICAL alert on the configured interval.
    */
   public processRepeatingAlarms() {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const intervalMs = (this.db.settings.alarm_repeat_interval_seconds ?? 20) * 1000;
+    const repeatIntervalSec = Math.max(
+      20,
+      Math.min(120, Math.round(this.db.settings.alarm_repeat_interval_seconds ?? 20))
+    );
+    const intervalMs = repeatIntervalSec * 1000;
     let updated = false;
 
     for (const alert of this.db.alerts) {
@@ -2173,6 +2187,7 @@ export class MediTempStore {
       const lastMs = alert.last_triggered_at ? Date.parse(alert.last_triggered_at) : Date.parse(alert.created_at);
       if (nowMs - lastMs >= intervalMs) {
         alert.repeat_count = (alert.repeat_count ?? 1) + 1;
+        alert.repeat_interval_seconds = repeatIntervalSec;
         alert.last_triggered_at = nowIso;
         updated = true;
 
@@ -2190,6 +2205,7 @@ export class MediTempStore {
           shipment_id: alert.shipment_id,
           device_id: alert.device_id,
           repeat_count: alert.repeat_count,
+          repeat_interval_seconds: repeatIntervalSec,
           temperature: dev?.current_temperature ?? alert.temperature,
         });
       }
@@ -2998,15 +3014,23 @@ export class MediTempStore {
   }
 
   public updateSettings(patch: Partial<SystemSettings>) {
-    this.db.settings = { ...this.db.settings, ...patch };
-    if (patch.operation_mode === 'LIVE_IOT') {
+    const nextPatch = { ...patch };
+    if (nextPatch.alarm_repeat_interval_seconds !== undefined) {
+      const clampedAlarm = Math.max(20, Math.min(120, Math.round(Number(nextPatch.alarm_repeat_interval_seconds) || 20)));
+      nextPatch.alarm_repeat_interval_seconds = clampedAlarm;
+      for (const dev of this.db.devices) {
+        dev.alarm_repeat_interval_seconds = clampedAlarm;
+      }
+    }
+    this.db.settings = { ...this.db.settings, ...nextPatch };
+    if (nextPatch.operation_mode === 'LIVE_IOT') {
       this.db.settings.demo_auto_drift = false;
       for (const dev of this.db.devices) {
         if (dev.wifi_status.includes('Simulated')) {
           dev.wifi_status = 'Awaiting ESP32 Wi-Fi HTTP POST';
         }
       }
-    } else if (patch.operation_mode === 'DEMO') {
+    } else if (nextPatch.operation_mode === 'DEMO') {
       const dev = this.db.devices[0];
       if (dev) {
         dev.connection_status = 'ONLINE';

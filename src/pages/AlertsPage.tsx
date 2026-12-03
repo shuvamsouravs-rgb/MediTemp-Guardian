@@ -37,7 +37,7 @@ export const AlertsPage: React.FC = () => {
             Authority Alert Queue &amp; Audit Trail
           </h2>
           <p className="text-sm text-[var(--mt-text-muted)]">
-            Tracks 20s repeating alarms, driver acknowledgments, temperature at ack, and preserved excursion logs in IST.
+            Tracks {state?.settings.alarm_repeat_interval_seconds ?? 20}s repeating alarms (20s–2 min), driver acknowledgments, temperature at ack, and preserved excursion logs in IST.
           </p>
         </div>
 
@@ -146,7 +146,7 @@ export const AlertsPage: React.FC = () => {
                             <span className="text-[var(--mt-text-subtle)]">·</span>
                             <span className="font-mono text-red-600 dark:text-red-300 inline-flex items-center gap-1">
                               <BellRing className="h-3 w-3" />
-                              Repeat #{alert.repeat_count} (20s)
+                              Repeat #{alert.repeat_count} ({alert.repeat_interval_seconds ?? state?.settings.alarm_repeat_interval_seconds ?? 20}s)
                             </span>
                           </>
                         )}

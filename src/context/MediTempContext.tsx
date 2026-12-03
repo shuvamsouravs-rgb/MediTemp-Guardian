@@ -104,7 +104,13 @@ interface MediTempContextValue {
   logout: () => void;
   refreshCatalog: () => Promise<void>;
   saveThemePreference: (pref: ThemePreference) => Promise<void>;
-  geocodeAddress: (address: string) => Promise<{ formatted_address?: string; latitude: number | null; longitude: number | null } | null>;
+  geocodeAddress: (address: string) => Promise<{ formatted_address?: string; latitude: number | null; longitude: number | null; source?: string } | null>;
+  fetchRoute: (params: {
+    originLat: number;
+    originLng: number;
+    destLat: number;
+    destLng: number;
+  }) => Promise<{ path: Array<{ lat: number; lng: number }>; distanceKm: number; durationMinutes: number; source: string } | null>;
   // Offline & Network
   toggleSimulatedOffline: (offline: boolean) => void;
   syncOfflineNow: () => Promise<void>;
@@ -214,18 +220,22 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // 1-second clock for continuous excursion duration timers, 20s alarm countdown, & offline local alarm
+  // 1-second clock for continuous excursion duration timers, repeating alarm countdown (20s-2m), & offline local alarm
   useEffect(() => {
     const timer = setInterval(() => {
       const now = Date.now();
       setNowMs(now);
 
-      // Local offline repeating 20s buzzer safety fallback when internet is disconnected
+      // Local offline repeating buzzer safety fallback when internet is disconnected
       if (!isOnline && state && soundEnabledRef.current) {
         const unackCrit = state.alerts.find(
           (a) => a.severity === 'CRITICAL' && !a.acknowledged && a.alarm_status === 'ACTIVE'
         );
-        if (unackCrit && now - lastLocalOfflineBeepRef.current >= 20_000) {
+        const intervalSec = Math.max(
+          20,
+          Math.min(120, unackCrit?.repeat_interval_seconds ?? state.settings.alarm_repeat_interval_seconds ?? 20)
+        );
+        if (unackCrit && now - lastLocalOfflineBeepRef.current >= intervalSec * 1000) {
           lastLocalOfflineBeepRef.current = now;
           playAlertTone('CRITICAL');
         }
@@ -335,13 +345,18 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
               }
             }
           } else if (msg.event === 'alarm:beep') {
-            const beep = msg.payload as { repeat_count: number; temperature?: number | null };
+            const beep = msg.payload as {
+              repeat_count: number;
+              repeat_interval_seconds?: number;
+              temperature?: number | null;
+            };
+            const intervalSec = Math.max(20, Math.min(120, beep.repeat_interval_seconds ?? 20));
             if (soundEnabledRef.current) {
               playAlertTone('CRITICAL');
             }
             if (beep.repeat_count > 1) {
               toast.error(`Alarm Repeat #${beep.repeat_count} (Unacknowledged)`, {
-                description: `20s repeating alarm active${beep.temperature !== null && beep.temperature !== undefined ? ` at ${beep.temperature.toFixed(1)}°C` : ''}. Driver acknowledgment required.`,
+                description: `${intervalSec}s repeating alarm active${beep.temperature !== null && beep.temperature !== undefined ? ` at ${beep.temperature.toFixed(1)}°C` : ''}. Driver acknowledgment required.`,
                 duration: 4500,
               });
             }
@@ -566,10 +581,30 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
         const data = (await apiCall('/api/maps/geocode', {
           method: 'POST',
           body: JSON.stringify({ address }),
-        })) as { formatted_address?: string; latitude: number | null; longitude: number | null };
+        })) as { formatted_address?: string; latitude: number | null; longitude: number | null; source?: string };
         return data;
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Geocoding failed');
+        return null;
+      }
+    },
+    [apiCall]
+  );
+
+  const fetchRoute = useCallback(
+    async (params: { originLat: number; originLng: number; destLat: number; destLng: number }) => {
+      try {
+        const data = (await apiCall('/api/maps/route', {
+          method: 'POST',
+          body: JSON.stringify(params),
+        })) as {
+          path: Array<{ lat: number; lng: number }>;
+          distanceKm: number;
+          durationMinutes: number;
+          source: string;
+        };
+        return data;
+      } catch {
         return null;
       }
     },
@@ -589,11 +624,12 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
   const toggleSimulatedOffline = useCallback((offline: boolean) => {
     setNetworkSimulatedOffline(offline);
     if (offline) {
+      const intervalSec = state?.settings.alarm_repeat_interval_seconds ?? 20;
       toast.warning('Weak Network / Offline Simulation Enabled', {
-        description: 'Local monitoring & 20s buzzer continue; acknowledgments and issues will queue until back online.',
+        description: `Local monitoring & ${intervalSec}s repeating buzzer continue; acknowledgments and issues will queue until back online.`,
       });
     }
-  }, []);
+  }, [state?.settings.alarm_repeat_interval_seconds]);
 
   const activeShipment = useMemo(() => {
     if (!state) return null;
@@ -1042,6 +1078,7 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
         refreshCatalog,
         saveThemePreference,
         geocodeAddress,
+        fetchRoute,
         toggleSimulatedOffline,
         syncOfflineNow,
         triggerScenario,

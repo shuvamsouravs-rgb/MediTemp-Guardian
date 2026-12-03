@@ -255,7 +255,7 @@ export const DriverPortalPage: React.FC = () => {
                     : 'Connectivity Restored — Syncing Queued Records'}
                 </p>
                 <p className="text-amber-800/85 dark:text-amber-200/80">
-                  Local 20s buzzer &amp; temperature safety monitoring continue normally. Queued events:{' '}
+                  Local {state?.settings.alarm_repeat_interval_seconds ?? 20}s buzzer &amp; temperature safety monitoring continue normally. Queued events:{' '}
                   <span className="font-mono font-bold">{offlineQueue.length}</span>
                 </p>
               </div>
@@ -317,8 +317,8 @@ export const DriverPortalPage: React.FC = () => {
                     ACKNOWLEDGE ALARM
                   </Button>
                   <p className="text-[11px] font-mono text-red-100 text-center sm:text-right">
-                    20s Repeating Buzzer Active · Repeat #{unackCritical.repeat_count ?? 1} · Next beep in{' '}
-                    {repeatCountdownSec ?? 20}s
+                    {unackCritical.repeat_interval_seconds ?? state?.settings.alarm_repeat_interval_seconds ?? 20}s Repeating Buzzer Active · Repeat #{unackCritical.repeat_count ?? 1} · Next beep in{' '}
+                    {repeatCountdownSec ?? unackCritical.repeat_interval_seconds ?? state?.settings.alarm_repeat_interval_seconds ?? 20}s
                   </p>
                 </div>
               ) : (
