@@ -20,7 +20,7 @@ import {
   computeHeuristicExcursionRisk,
   evaluateTemperatureSafety,
 } from '@/shared/safety';
-import { NORTHEAST_STATES, NortheastState, formatISTDateTime, formatISTTime } from '@/shared/northeast';
+import { EASTERN_INDIA_STATES, NortheastState, formatISTDateTime, formatISTTime } from '@/shared/northeast';
 import { NortheastMap, MapShipmentEntry } from '@/src/components/NortheastMap';
 import { ShipmentDetailModal } from '@/src/components/ShipmentDetailModal';
 import { Button } from '@/src/components/ui/button';
@@ -279,9 +279,9 @@ export const AuthorityPortalPage: React.FC<{ onNavigate?: (page: string) => void
               : 'bg-[var(--mt-surface)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
           }`}
         >
-          All East &amp; NE States
+          All Eastern States
         </button>
-        {NORTHEAST_STATES.map((st) => (
+        {EASTERN_INDIA_STATES.map((st) => (
           <button
             key={st}
             onClick={() => {

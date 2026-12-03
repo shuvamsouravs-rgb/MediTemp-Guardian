@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Toaster } from 'sonner';
 import { KeyRound, ShieldAlert, LogOut } from 'lucide-react';
 import { ThemeProvider, useTheme } from '@/src/context/ThemeContext';
@@ -17,7 +17,7 @@ import { DevicesPage } from '@/src/pages/DevicesPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
 import { NortheastMap } from '@/src/components/NortheastMap';
 import { ShipmentDetailModal } from '@/src/components/ShipmentDetailModal';
-import { NORTHEAST_STATES, NortheastState } from '@/shared/northeast';
+import { EASTERN_INDIA_STATES, NortheastState } from '@/shared/northeast';
 import { ShipmentRecord, evaluateTemperatureSafety, isAuthorityRole } from '@/shared/safety';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
 import { Button } from '@/src/components/ui/button';
@@ -60,10 +60,10 @@ function FullMapPage() {
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-bold font-display text-[var(--mt-text)]">
-          Eastern &amp; Northeast India Live GPS Tracking Map
+          Eastern India Live GPS Tracking Map
         </h2>
         <p className="text-sm text-[var(--mt-text-muted)]">
-          Real-time vehicle positions, regional hubs, and route corridors across all 12 Eastern &amp; Northeast Indian states.
+          Real-time vehicle positions, regional hubs, and route corridors across Odisha, West Bengal, Bihar &amp; Jharkhand.
         </p>
       </div>
 
@@ -76,9 +76,9 @@ function FullMapPage() {
               : 'bg-[var(--mt-surface-solid)] text-[var(--mt-text-muted)] border border-[var(--mt-border)] hover:text-[var(--mt-text)]'
           }`}
         >
-          All 12 East &amp; NE States
+          All Eastern India States
         </button>
-        {NORTHEAST_STATES.map((st) => (
+        {EASTERN_INDIA_STATES.map((st) => (
           <button
             key={st}
             onClick={() => setSelectedState(st)}
@@ -286,8 +286,32 @@ function ThemedAppShell() {
 }
 
 export default function App() {
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
+
   return (
     <ThemeProvider>
+      {gmpQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
       <ThemedAppShell />
     </ThemeProvider>
   );
