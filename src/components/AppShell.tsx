@@ -5,6 +5,7 @@ import {
   Building2,
   Cpu,
   FileBarChart2,
+  FileCheck2,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -29,6 +30,7 @@ export type NavPageId =
   | 'dashboard'
   | 'live'
   | 'shipments'
+  | 'passports'
   | 'medicines'
   | 'alerts'
   | 'reports'
@@ -47,6 +49,7 @@ const NAV_ITEMS: { id: NavPageId; label: string; icon: React.ComponentType<{ cla
   { id: 'dashboard', label: 'Thermal Overview', icon: LayoutDashboard },
   { id: 'live', label: 'Live Monitoring', icon: Activity },
   { id: 'shipments', label: 'Shipments', icon: Truck },
+  { id: 'passports', label: 'Evidence Passports', icon: FileCheck2 },
   { id: 'medicines', label: 'Medicine Profiles', icon: Pill },
   { id: 'alerts', label: 'Alert Queue', icon: Bell },
   { id: 'reports', label: 'Compliance Reports', icon: FileBarChart2 },

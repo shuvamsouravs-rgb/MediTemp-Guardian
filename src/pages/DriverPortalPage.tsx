@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Cpu,
   ExternalLink,
+  FileCheck2,
   Flag,
   LogOut,
   MapPin,
@@ -28,6 +29,7 @@ import { useMediTemp } from '@/src/context/MediTempContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import { TemperatureGauge } from '@/src/components/TemperatureGauge';
 import { NortheastMap } from '@/src/components/NortheastMap';
+import { PassportDetailView } from '@/src/components/PassportDetailView';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
 import {
@@ -42,9 +44,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DriverIssueReport, formatDuration } from '@/shared/safety';
 import { formatISTDateTime, formatISTTime } from '@/shared/northeast';
 
-type DriverTab = 'home' | 'route' | 'issue';
+type DriverTab = 'home' | 'route' | 'passport' | 'issue';
 
-export const DriverPortalPage: React.FC = () => {
+interface DriverPortalPageProps {
+  initialPassportId?: string | null;
+  onOpenPublicVerify?: (url: string) => void;
+}
+
+export const DriverPortalPage: React.FC<DriverPortalPageProps> = ({
+  initialPassportId,
+  onOpenPublicVerify,
+}) => {
   const {
     state,
     currentUser,
@@ -94,6 +104,17 @@ export const DriverPortalPage: React.FC = () => {
   const org = state?.organizations?.[0];
   const assignedShipments = state?.shipments ?? [];
   const isDemo = state?.settings.operation_mode === 'DEMO';
+
+  const activePassportSummary = useMemo(() => {
+    if (!activeShipment || !state?.passport_summaries) return null;
+    return state.passport_summaries.find((p) => p.passport.shipment_id === activeShipment.id) ?? null;
+  }, [activeShipment, state?.passport_summaries]);
+
+  React.useEffect(() => {
+    if (initialPassportId) {
+      setTab('passport');
+    }
+  }, [initialPassportId]);
 
   const unackCritical = useMemo(() => {
     if (!activeShipment) return null;
@@ -221,6 +242,7 @@ export const DriverPortalPage: React.FC = () => {
               [
                 { id: 'home', label: 'Monitor' },
                 { id: 'route', label: 'Route & GPS' },
+                { id: 'passport', label: 'Evidence Passport' },
                 { id: 'issue', label: 'Report Issue' },
               ] as const
             ).map((item) => (
@@ -670,6 +692,16 @@ export const DriverPortalPage: React.FC = () => {
                   size="lg"
                   variant="outline"
                   className="min-h-[50px] justify-start"
+                  onClick={() => setTab('passport')}
+                >
+                  <FileCheck2 className="h-4 w-4 text-[#4169E1] dark:text-[var(--mt-accent)]" />
+                  {activePassportSummary ? `Passport ${activePassportSummary.passport.id}` : 'Digital Passport'}
+                </Button>
+
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="min-h-[50px] justify-start"
                   onClick={() => setTab('issue')}
                 >
                   <Flag className="h-4 w-4 text-amber-500 dark:text-amber-400" />
@@ -805,6 +837,14 @@ export const DriverPortalPage: React.FC = () => {
           </div>
         )}
 
+        {tab === 'passport' && activeShipment && (
+          <PassportDetailView
+            passportId={activePassportSummary?.passport.id ?? activeShipment.id}
+            onBack={() => setTab('home')}
+            onOpenPublicVerify={onOpenPublicVerify}
+          />
+        )}
+
         {tab === 'issue' && activeShipment && (
           <Card>
             <CardHeader>
@@ -862,12 +902,12 @@ export const DriverPortalPage: React.FC = () => {
 
       {/* Mobile Bottom Tab Navigation */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[#FFFFFF]/95 dark:bg-[var(--mt-surface-solid)]/95 backdrop-blur-md border-t border-[var(--mt-border)] grid grid-cols-3 items-center px-2"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[#FFFFFF]/95 dark:bg-[var(--mt-surface-solid)]/95 backdrop-blur-md border-t border-[var(--mt-border)] grid grid-cols-4 items-center px-1"
         aria-label="Driver Mobile Tabs"
       >
         <button
           onClick={() => setTab('home')}
-          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[11px] font-medium cursor-pointer ${
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[10px] font-medium cursor-pointer ${
             tab === 'home' ? 'bg-[#EAF4FF] text-[#4169E1] dark:bg-transparent dark:text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
           }`}
         >
@@ -876,21 +916,30 @@ export const DriverPortalPage: React.FC = () => {
         </button>
         <button
           onClick={() => setTab('route')}
-          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[11px] font-medium cursor-pointer ${
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[10px] font-medium cursor-pointer ${
             tab === 'route' ? 'bg-[#EAF4FF] text-[#4169E1] dark:bg-transparent dark:text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
           }`}
         >
           <MapPin className="h-5 w-5" />
-          <span>Route &amp; GPS</span>
+          <span>Route</span>
+        </button>
+        <button
+          onClick={() => setTab('passport')}
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[10px] font-medium cursor-pointer ${
+            tab === 'passport' ? 'bg-[#EAF4FF] text-[#4169E1] dark:bg-transparent dark:text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
+          }`}
+        >
+          <FileCheck2 className="h-5 w-5" />
+          <span>Passport</span>
         </button>
         <button
           onClick={() => setTab('issue')}
-          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[11px] font-medium cursor-pointer ${
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl dark:rounded-lg text-[10px] font-medium cursor-pointer ${
             tab === 'issue' ? 'bg-[#EAF4FF] text-[#4169E1] dark:bg-transparent dark:text-[var(--mt-accent-text)]' : 'text-[var(--mt-text-subtle)]'
           }`}
         >
           <Flag className="h-5 w-5" />
-          <span>Report Issue</span>
+          <span>Issue</span>
         </button>
       </nav>
 

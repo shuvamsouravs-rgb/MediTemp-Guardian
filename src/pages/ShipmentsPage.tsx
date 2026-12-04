@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Eye,
+  FileCheck2,
   MapPin,
   Navigation,
   Play,
@@ -35,7 +36,11 @@ import { Input } from '@/src/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/src/components/ui/select';
 import { Switch } from '@/src/components/ui/switch';
 
-export const ShipmentsPage: React.FC = () => {
+interface ShipmentsPageProps {
+  onOpenPassport?: (passportOrShipmentId: string) => void;
+}
+
+export const ShipmentsPage: React.FC<ShipmentsPageProps> = ({ onOpenPassport }) => {
   const {
     state,
     activeShipment,
@@ -60,6 +65,7 @@ export const ShipmentsPage: React.FC = () => {
 
   // Form fields
   const [shipmentCode, setShipmentCode] = useState(`SHP-2026-${Math.floor(500 + Math.random() * 400)}`);
+  const [batchNumber, setBatchNumber] = useState('');
   const [medicineId, setMedicineId] = useState(state?.medicines[0]?.id ?? '');
   const [deviceId, setDeviceId] = useState(state?.devices[0]?.id ?? 'MTG-ESP32-001');
   const [selectedDriverId, setSelectedDriverId] = useState<string>('');
@@ -164,6 +170,7 @@ export const ShipmentsPage: React.FC = () => {
     const dHub = NORTHEAST_HUBS.find((h) => h.id === destHubId);
     const ok = await createShipment({
       shipment_code: shipmentCode,
+      batch_number: batchNumber.trim() || undefined,
       medicine_id: medicineId || state?.medicines[0]?.id || '',
       device_id: deviceId || state?.devices[0]?.id || 'MTG-ESP32-001',
       driver_id: selectedDriverId || undefined,
@@ -194,6 +201,7 @@ export const ShipmentsPage: React.FC = () => {
     if (ok) {
       setCreateOpen(false);
       setShipmentCode(`SHP-2026-${Math.floor(500 + Math.random() * 400)}`);
+      setBatchNumber('');
     }
   };
 
@@ -300,10 +308,25 @@ export const ShipmentsPage: React.FC = () => {
                     )}
                   </div>
 
-                  <Button size="sm" variant="outline" onClick={() => setDetailShipment(shp)}>
-                    <Eye className="h-3.5 w-3.5" />
-                    Details
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    {onOpenPassport && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const linked = state?.passport_summaries?.find((p) => p.passport.shipment_id === shp.id);
+                          onOpenPassport(linked?.passport.id ?? shp.id);
+                        }}
+                      >
+                        <FileCheck2 className="h-3.5 w-3.5" />
+                        Passport
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => setDetailShipment(shp)}>
+                      <Eye className="h-3.5 w-3.5" />
+                      Details
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
 
@@ -401,10 +424,18 @@ export const ShipmentsPage: React.FC = () => {
           </DialogHeader>
 
           <form onSubmit={handleCreate} className="space-y-4 text-sm">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div>
                 <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Shipment ID</label>
                 <Input value={shipmentCode} onChange={(e) => setShipmentCode(e.target.value)} required />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Batch Number</label>
+                <Input
+                  value={batchNumber}
+                  onChange={(e) => setBatchNumber(e.target.value)}
+                  placeholder="Auto if blank"
+                />
               </div>
               <div>
                 <label className="text-xs font-medium text-[var(--mt-text)] block mb-1">Vehicle Registration</label>
@@ -647,7 +678,11 @@ export const ShipmentsPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      <ShipmentDetailModal shipment={detailShipment} onClose={() => setDetailShipment(null)} />
+      <ShipmentDetailModal
+        shipment={detailShipment}
+        onClose={() => setDetailShipment(null)}
+        onOpenPassport={onOpenPassport}
+      />
     </div>
   );
 };

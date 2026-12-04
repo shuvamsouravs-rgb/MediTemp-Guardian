@@ -79,16 +79,23 @@ export interface ShipmentTimelineEvent {
   shipment_id: string;
   event_type:
     | 'CREATED'
+    | 'PACKED'
+    | 'DISPATCH_CONFIRMED'
     | 'STARTED'
     | 'TEMP_ALERT'
     | 'ALARM_ACK'
     | 'TEMP_RECOVERED'
     | 'GPS_LOSS'
+    | 'ROUTE_CHANGE'
+    | 'DELAY_EVENT'
     | 'ISSUE_REPORTED'
-    | 'DELIVERED';
+    | 'DELIVERED'
+    | 'VERIFICATION_ACTION';
   title: string;
   detail: string;
   actor_name: string;
+  actor_role?: string;
+  source?: string;
   created_at: string;
 }
 
@@ -147,6 +154,7 @@ export interface DeviceRecord {
 export interface ShipmentRecord {
   id: string;
   shipment_code: string;
+  batch_number?: string;
   medicine_id: string;
   device_id: string;
   driver_name: string;
@@ -154,6 +162,7 @@ export interface ShipmentRecord {
   origin: string;
   destination: string;
   status: ShipmentStatus;
+  dispatch_date?: string | null;
   start_time: string | null;
   estimated_delivery: string | null;
   end_time: string | null;
@@ -179,6 +188,8 @@ export interface ShipmentRecord {
   units_count?: number;
 }
 
+export type TemperatureSourceType = 'SENSOR_LIVE' | 'SENSOR_SIMULATED' | 'MANUAL_ENTRY';
+
 export interface TemperatureReading {
   id: string;
   device_id: string;
@@ -188,7 +199,187 @@ export interface TemperatureReading {
   status: SafetyStatus;
   sensor_connected: boolean;
   is_simulated: boolean;
+  source_type?: TemperatureSourceType;
   recorded_at: string;
+}
+
+export type PassportVerificationStatus =
+  | 'VERIFIED'
+  | 'PARTIALLY_VERIFIED'
+  | 'PENDING_REVIEW'
+  | 'INCOMPLETE_DATA';
+
+export type PassportDocumentType =
+  | 'TEMPERATURE_REPORT'
+  | 'PACKAGING_VERIFICATION'
+  | 'DISPATCH_RECORD'
+  | 'DELIVERY_CONFIRMATION'
+  | 'INSPECTION_REPORT';
+
+export type PassportAuditEventType =
+  | 'PASSPORT_CREATED'
+  | 'PASSPORT_UPDATED'
+  | 'EVIDENCE_UPLOADED'
+  | 'MILESTONE_RECORDED'
+  | 'VERIFICATION_ACTION'
+  | 'REVIEW_DECISION'
+  | 'AI_RISK_ASSESSED';
+
+export interface EvidenceDocumentRecord {
+  id: string;
+  passport_id: string;
+  shipment_id: string;
+  document_type: PassportDocumentType;
+  file_name: string;
+  mime_type: string;
+  file_size_bytes: number;
+  storage_key: string;
+  sha256_checksum: string;
+  notes?: string;
+  uploaded_by_id: string;
+  uploaded_by_name: string;
+  uploaded_at: string;
+}
+
+export interface PassportAuditRecord {
+  id: string;
+  passport_id: string;
+  shipment_id: string;
+  event_type: PassportAuditEventType;
+  actor_id: string;
+  actor_name: string;
+  actor_role: UserRole | 'SYSTEM';
+  summary: string;
+  previous_value: string | null;
+  new_value: string | null;
+  created_at: string;
+}
+
+export interface PassportAiSummary {
+  predicted_risk_level: 'LOW' | 'MODERATE' | 'ELEVATED' | 'HIGH';
+  predicted_risk_score: number;
+  prediction_confidence: number;
+  data_completeness_percent: number;
+  anomaly_detection_results: string[];
+  influencing_factors: string[];
+  recommendations: string[];
+  model_version: string;
+  generated_at: string;
+  generated_by: string;
+  advisory_notice: string;
+}
+
+export interface PassportTemperatureGap {
+  start_at: string;
+  end_at: string;
+  gap_seconds: number;
+  reason: string;
+}
+
+export interface PassportAnomalyItem {
+  id: string;
+  type: 'EXCURSION' | 'WARNING' | 'SENSOR_GAP' | 'SENSOR_ERROR';
+  severity: 'WARNING' | 'CRITICAL' | 'ERROR';
+  title: string;
+  detail: string;
+  temperature: number | null;
+  recorded_at: string;
+}
+
+export interface PassportEvidenceSnapshot {
+  min_recorded_temp: number | null;
+  max_recorded_temp: number | null;
+  avg_recorded_temp: number | null;
+  total_readings: number;
+  measured_live_count: number;
+  simulated_count: number;
+  manual_entry_count: number;
+  missing_or_error_count: number;
+  data_completeness_percent: number;
+  data_gaps: PassportTemperatureGap[];
+  anomalies: PassportAnomalyItem[];
+  product_min_temp: number;
+  product_max_temp: number;
+  product_warning_margin: number;
+  product_range_label: string;
+}
+
+export interface PassportJourneyEvent {
+  id: string;
+  event_type: string;
+  title: string;
+  detail: string;
+  timestamp: string;
+  source: string;
+  actor: string;
+  is_verified_observation: boolean;
+}
+
+export interface DigitalEvidencePassport {
+  id: string;
+  shipment_id: string;
+  shipment_code: string;
+  product_id: string;
+  product_name: string;
+  batch_number: string;
+  origin: string;
+  destination: string;
+  dispatch_date: string | null;
+  expected_delivery_date: string | null;
+  verification_status: PassportVerificationStatus;
+  verified_by_id?: string | null;
+  verified_by_name?: string | null;
+  verified_at?: string | null;
+  verification_notes?: string | null;
+  ai_summary?: PassportAiSummary | null;
+  qr_token: string;
+  created_at: string;
+  updated_at: string;
+  created_by: string;
+}
+
+export interface PassportSummaryItem {
+  passport: DigitalEvidencePassport;
+  shipment_status: ShipmentStatus;
+  device_id: string;
+  evidence: PassportEvidenceSnapshot;
+  documents_count: number;
+  audit_count: number;
+}
+
+export interface PassportDetailPayload {
+  passport: DigitalEvidencePassport;
+  shipment: ShipmentRecord;
+  medicine: MedicineProfile | null;
+  device: Omit<DeviceRecord, 'device_token_hash'> | null;
+  readings: TemperatureReading[];
+  excursions: ExcursionRecord[];
+  alerts: AlertRecord[];
+  evidence: PassportEvidenceSnapshot;
+  journey: PassportJourneyEvent[];
+  documents: Omit<EvidenceDocumentRecord, 'storage_key'>[];
+  audit_logs: PassportAuditRecord[];
+  verification_url: string;
+}
+
+export interface PublicSafePassportView {
+  passport_id: string;
+  verification_status: PassportVerificationStatus;
+  status_label: string;
+  status_description: string;
+  transit_status: ShipmentStatus;
+  origin_region: string;
+  destination_region: string;
+  dispatch_date: string | null;
+  expected_delivery_date: string | null;
+  verified_at: string | null;
+  temperature_evidence_status: 'WITHIN_RANGE' | 'ANOMALY_DETECTED' | 'INCOMPLETE_DATA';
+  data_completeness_percent: number;
+  total_readings_logged: number;
+  anomalies_detected_count: number;
+  documents_attached_count: number;
+  requires_authentication_for_full_passport: true;
+  public_notice: string;
 }
 
 export interface AlertRecord {

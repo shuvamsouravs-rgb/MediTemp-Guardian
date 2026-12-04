@@ -12,8 +12,14 @@ import {
   signSessionToken,
   verifySessionToken,
 } from './server/auth.js';
-import { isAuthorityRole, UserRole } from './shared/safety.js';
+import {
+  isAuthorityRole,
+  PassportDocumentType,
+  PassportVerificationStatus,
+  UserRole,
+} from './shared/safety.js';
 import { NORTHEAST_HUBS, NORTHEAST_STATE_CENTERS } from './shared/northeast.js';
+import { AiServiceUnavailableError, generatePassportAiRiskSummary } from './server/aiRisk.js';
 
 dotenv.config();
 
@@ -22,6 +28,8 @@ const app = express();
 app.set('trust proxy', 1);
 const server = http.createServer(app);
 
+// Allow larger JSON payload solely for validated base64 Passport evidence uploads (max 5MB raw -> ~7MB base64)
+app.use('/api/passports/:id/documents', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '512kb' }));
 
 // WebSocket server attached to the HTTP server on port 3000
@@ -1032,6 +1040,8 @@ app.post('/api/shipments', (req, res) => {
   if (!session) return;
   const {
     shipment_code,
+    batch_number,
+    dispatch_date,
     medicine_id,
     device_id,
     driver_id,
@@ -1077,6 +1087,11 @@ app.post('/api/shipments', (req, res) => {
   const created = store.createShipment(
     {
       shipment_code: shipment_code.trim().slice(0, 48),
+      batch_number: typeof batch_number === 'string' && batch_number.trim() ? batch_number.trim().slice(0, 64) : undefined,
+      dispatch_date:
+        typeof dispatch_date === 'string' && Number.isFinite(Date.parse(dispatch_date))
+          ? new Date(dispatch_date).toISOString()
+          : undefined,
       medicine_id,
       device_id: store.getDevice(device_id) ? device_id : 'MTG-ESP32-001',
       driver_id: typeof driver_id === 'string' ? driver_id : undefined,
@@ -1593,6 +1608,301 @@ app.get('/PROJECT_DOCUMENTATION.md', (req, res) => {
   }
   res.type('text/markdown; charset=utf-8');
   return res.sendFile(filePath);
+});
+
+// ============================================================================
+// Digital Evidence Passport API Routes (/api/passports/* & /api/public/passports/*)
+// ============================================================================
+
+function getRequestOrigin(req: express.Request): string {
+  const proto = isHttpsRequest(req) ? 'https' : 'http';
+  const host = (req.header('x-forwarded-host') || req.header('host') || `localhost:${PORT}`).split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+
+function validateEvidenceUploadBuffer(params: {
+  fileName: string;
+  mimeType: string;
+  base64Content: string;
+}): { ok: true; mimeType: string; buffer: Buffer } | { ok: false; error: string } {
+  const allowedMimes = new Set([
+    'application/pdf',
+    'image/png',
+    'image/jpeg',
+    'text/plain',
+    'text/csv',
+    'application/json',
+  ]);
+  const mime = params.mimeType.trim().toLowerCase();
+  if (!allowedMimes.has(mime)) {
+    return {
+      ok: false,
+      error: 'Unsupported file type. Allowed formats: PDF, PNG, JPEG, CSV, TXT, JSON.',
+    };
+  }
+
+  const cleanedB64 = params.base64Content.includes(',')
+    ? params.base64Content.split(',').pop() || ''
+    : params.base64Content;
+  if (!cleanedB64 || !/^[A-Za-z0-9+/=\s]+$/.test(cleanedB64)) {
+    return { ok: false, error: 'Invalid base64 file content' };
+  }
+
+  const buffer = Buffer.from(cleanedB64.replace(/\s+/g, ''), 'base64');
+  if (buffer.length === 0) {
+    return { ok: false, error: 'Uploaded file is empty' };
+  }
+  if (buffer.length > 5 * 1024 * 1024) {
+    return { ok: false, error: 'File exceeds maximum 5 MB upload limit' };
+  }
+
+  // Magic-byte verification for binary types
+  if (mime === 'application/pdf') {
+    if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      return { ok: false, error: 'File header does not match valid PDF signature' };
+    }
+  } else if (mime === 'image/png') {
+    const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    if (!buffer.subarray(0, 8).equals(pngSig)) {
+      return { ok: false, error: 'File header does not match valid PNG signature' };
+    }
+  } else if (mime === 'image/jpeg') {
+    if (buffer.length < 3 || buffer[0] !== 0xff || buffer[1] !== 0xd8 || buffer[2] !== 0xff) {
+      return { ok: false, error: 'File header does not match valid JPEG signature' };
+    }
+  } else if (mime === 'application/json') {
+    try {
+      JSON.parse(buffer.toString('utf-8'));
+    } catch {
+      return { ok: false, error: 'Invalid JSON document' };
+    }
+  }
+
+  return { ok: true, mimeType: mime, buffer };
+}
+
+// Public-safe QR verification endpoint (strictly omits confidential business/product/batch/operator/document data)
+app.get('/api/public/passports/:id', (req, res) => {
+  const token = typeof req.query.t === 'string' ? req.query.t : '';
+  const result = store.getPublicPassportProjection(req.params.id, token);
+  if (!result.ok) {
+    return res.status(result.status).json({ error: result.error });
+  }
+  return res.json(result.view);
+});
+
+// List passports visible to the authenticated user (drivers see ONLY their assigned shipments)
+app.get('/api/passports', (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  return res.json({ passports: store.listPassportSummariesForSession(session) });
+});
+
+// Ensure a passport exists for a shipment (idempotent — prevents duplicates)
+app.post('/api/passports/ensure', (req, res) => {
+  const session = requireAuthority(req, res);
+  if (!session) return;
+  const shipmentId = typeof req.body?.shipment_id === 'string' ? req.body.shipment_id.trim() : '';
+  if (!shipmentId) {
+    return res.status(400).json({ error: 'shipment_id is required' });
+  }
+  const result = store.ensurePassportForShipment(shipmentId, session.userId, session.name, session.role);
+  if (!result) return res.status(404).json({ error: 'Shipment not found' });
+  return res.status(result.created ? 201 : 200).json(result);
+});
+
+// Full authenticated passport detail (by Passport ID, Shipment ID, or Shipment Code)
+app.get('/api/passports/:id', (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  const resDetail = store.getPassportDetailForSession(req.params.id, session, getRequestOrigin(req));
+  if (!resDetail.ok) {
+    return res.status(resDetail.status).json({ error: resDetail.error });
+  }
+  return res.json(resDetail.detail);
+});
+
+// Record verified supply-chain journey milestone
+app.post('/api/passports/:id/milestones', (req, res) => {
+  const session = requireAuthority(req, res);
+  if (!session) return;
+  const { event_type, title, detail } = req.body ?? {};
+  const allowedEvents = new Set(['PACKED', 'DISPATCH_CONFIRMED', 'ROUTE_CHANGE', 'DELAY_EVENT']);
+  if (!allowedEvents.has(event_type) || typeof title !== 'string' || !title.trim()) {
+    return res.status(400).json({ error: 'Valid milestone event_type and title are required' });
+  }
+  const result = store.recordPassportMilestone({
+    passportId: req.params.id,
+    eventType: event_type,
+    title,
+    detail: typeof detail === 'string' ? detail : '',
+    actorId: session.userId,
+    actorName: session.name,
+    actorRole: session.role,
+  });
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  return res.status(201).json(result.passport);
+});
+
+// Record manual temperature observation (distinct from sensor readings)
+app.post('/api/passports/:id/manual-reading', (req, res) => {
+  const session = requireAuthority(req, res);
+  if (!session) return;
+  const temp = Number(req.body?.temperature);
+  if (!Number.isFinite(temp) || temp < -80 || temp > 60) {
+    return res.status(400).json({ error: 'Valid temperature between -80°C and 60°C is required' });
+  }
+  const result = store.recordManualTemperatureEvidence({
+    passportId: req.params.id,
+    temperature: temp,
+    recordedAt: typeof req.body?.recorded_at === 'string' ? req.body.recorded_at : undefined,
+    notes: typeof req.body?.notes === 'string' ? req.body.notes : undefined,
+    actorId: session.userId,
+    actorName: session.name,
+    actorRole: session.role,
+  });
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  return res.status(201).json(result.reading);
+});
+
+// Upload supporting cold-chain evidence document (validated + quarantined path)
+app.post('/api/passports/:id/documents', (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  const detail = store.getPassportDetailForSession(req.params.id, session, getRequestOrigin(req));
+  if (!detail.ok) return res.status(detail.status).json({ error: detail.error });
+
+  const { document_type, file_name, mime_type, content_base64, notes } = req.body ?? {};
+  const allowedDocTypes = new Set<PassportDocumentType>([
+    'TEMPERATURE_REPORT',
+    'PACKAGING_VERIFICATION',
+    'DISPATCH_RECORD',
+    'DELIVERY_CONFIRMATION',
+    'INSPECTION_REPORT',
+  ]);
+  if (!allowedDocTypes.has(document_type)) {
+    return res.status(400).json({ error: 'Invalid document_type' });
+  }
+  if (!isAuthorityRole(session.role) && document_type !== 'DELIVERY_CONFIRMATION') {
+    return res.status(403).json({
+      error: 'Drivers may only upload Delivery Confirmation records for their assigned shipments',
+    });
+  }
+  if (typeof file_name !== 'string' || typeof mime_type !== 'string' || typeof content_base64 !== 'string') {
+    return res.status(400).json({ error: 'file_name, mime_type, and content_base64 are required' });
+  }
+
+  const validated = validateEvidenceUploadBuffer({
+    fileName: file_name,
+    mimeType: mime_type,
+    base64Content: content_base64,
+  });
+  if (!validated.ok) {
+    return res.status(400).json({ error: validated.error });
+  }
+
+  const saved = store.attachPassportDocument({
+    passportId: detail.detail.passport.id,
+    documentType: document_type,
+    originalFileName: file_name,
+    mimeType: validated.mimeType,
+    buffer: validated.buffer,
+    notes: typeof notes === 'string' ? notes : undefined,
+    actorId: session.userId,
+    actorName: session.name,
+    actorRole: session.role,
+  });
+  if (!saved.ok) return res.status(saved.status).json({ error: saved.error });
+  return res.status(201).json(saved.document);
+});
+
+// Download attached evidence document (server-side authorization + path confinement)
+app.get('/api/passports/:id/documents/:docId/download', (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  const docRes = store.getPassportDocumentForDownload(req.params.id, req.params.docId, session);
+  if (!docRes.ok) return res.status(docRes.status).json({ error: docRes.error });
+
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Type', docRes.document.mime_type);
+  return res.download(docRes.filePath, docRes.document.file_name);
+});
+
+// Authorized human verification & review decision
+app.post('/api/passports/:id/verify', (req, res) => {
+  const session = requireAuthority(req, res);
+  if (!session) return;
+  const { status, notes } = req.body ?? {};
+  const allowedStatuses = new Set<PassportVerificationStatus>([
+    'VERIFIED',
+    'PARTIALLY_VERIFIED',
+    'PENDING_REVIEW',
+    'INCOMPLETE_DATA',
+  ]);
+  if (!allowedStatuses.has(status)) {
+    return res.status(400).json({ error: 'Invalid verification status' });
+  }
+  if (typeof notes !== 'string' || notes.trim().length < 5) {
+    return res.status(400).json({ error: 'Review notes (at least 5 characters) are required for audit accountability' });
+  }
+  const result = store.submitPassportVerification({
+    passportId: req.params.id,
+    status,
+    notes,
+    actorId: session.userId,
+    actorName: session.name,
+    actorRole: session.role,
+  });
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  return res.json(result.passport);
+});
+
+// Generate advisory AI Risk Summary via server-side Gemini API
+app.post('/api/passports/:id/ai-risk', async (req, res) => {
+  const session = requireAuthority(req, res);
+  if (!session) return;
+  const detailRes = store.getPassportDetailForSession(req.params.id, session, getRequestOrigin(req));
+  if (!detailRes.ok) {
+    return res.status(detailRes.status).json({ error: detailRes.error });
+  }
+
+  try {
+    const summary = await generatePassportAiRiskSummary({
+      passportId: detailRes.detail.passport.id,
+      shipment: detailRes.detail.shipment,
+      medicine: detailRes.detail.medicine,
+      evidence: detailRes.detail.evidence,
+      journey: detailRes.detail.journey,
+      documentsCount: detailRes.detail.documents.length,
+      actorName: session.name,
+    });
+    const updated = store.savePassportAiSummary({
+      passportId: detailRes.detail.passport.id,
+      summary,
+      actorId: session.userId,
+      actorName: session.name,
+      actorRole: session.role,
+    });
+    return res.json(updated?.ai_summary ?? summary);
+  } catch (err) {
+    if (err instanceof AiServiceUnavailableError) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
+    const msg = err instanceof Error ? err.message : 'Unable to generate AI risk summary';
+    return res.status(502).json({ error: msg });
+  }
+});
+
+// Protect append-only audit logs from modification or deletion
+app.all('/api/passports/:id/audit*', (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  if (req.method !== 'GET') {
+    return res.status(405).json({ error: 'Passport audit records are append-only and cannot be modified or deleted' });
+  }
+  const detail = store.getPassportDetailForSession(req.params.id, session, getRequestOrigin(req));
+  if (!detail.ok) return res.status(detail.status).json({ error: detail.error });
+  return res.json({ audit_logs: detail.detail.audit_logs });
 });
 
 // Prevent unmatched /api/* requests from falling through to the SPA HTML shell

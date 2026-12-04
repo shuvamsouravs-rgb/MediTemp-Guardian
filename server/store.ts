@@ -4,12 +4,25 @@ import path from 'path';
 import {
   AlertRecord,
   DeviceRecord,
+  DigitalEvidencePassport,
   DriverIssueReport,
+  EvidenceDocumentRecord,
   ExcursionRecord,
   GpsPosition,
   GpsTrailPoint,
   MedicineProfile,
   OrganizationRecord,
+  PassportAiSummary,
+  PassportAnomalyItem,
+  PassportAuditEventType,
+  PassportAuditRecord,
+  PassportDocumentType,
+  PassportEvidenceSnapshot,
+  PassportJourneyEvent,
+  PassportSummaryItem,
+  PassportTemperatureGap,
+  PassportVerificationStatus,
+  PublicSafePassportView,
   SafetyStatus,
   ShipmentRecord,
   ShipmentTimelineEvent,
@@ -64,9 +77,13 @@ export interface PersistedDatabase {
   active_shipment_id: string;
   pending_commands: Record<string, string[]>;
   setup_tokens?: SetupTokenRecord[];
+  passports?: DigitalEvidencePassport[];
+  passport_documents?: EvidenceDocumentRecord[];
+  passport_audit_logs?: PassportAuditRecord[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
+const PASSPORT_DOCS_DIR = path.resolve(DATA_DIR, 'passport-docs');
 const DB_FILE = path.join(DATA_DIR, 'meditemp-db.json');
 
 export function hashToken(rawToken: string): string {
@@ -1311,6 +1328,9 @@ function createInitialSeed(): PersistedDatabase {
     active_shipment_id: activeShipmentId,
     pending_commands: {},
     setup_tokens: [],
+    passports: [],
+    passport_documents: [],
+    passport_audit_logs: [],
   };
 }
 
@@ -1344,6 +1364,7 @@ export class MediTempStore {
       // Fallback to fresh seed if corrupted
     }
     const seed = createInitialSeed();
+    this.ensureAllShipmentPassportsInDb(seed, 'SYSTEM', 'MediTemp Passport Engine', 'SYSTEM');
     this.persistSync(seed);
     return seed;
   }
@@ -1389,6 +1410,9 @@ export class MediTempStore {
       active_shipment_id: parsed.active_shipment_id || seed.active_shipment_id,
       pending_commands: parsed.pending_commands || {},
       setup_tokens: Array.isArray(parsed.setup_tokens) ? parsed.setup_tokens : [],
+      passports: Array.isArray(parsed.passports) ? parsed.passports : [],
+      passport_documents: Array.isArray(parsed.passport_documents) ? parsed.passport_documents : [],
+      passport_audit_logs: Array.isArray(parsed.passport_audit_logs) ? parsed.passport_audit_logs : [],
     };
 
     const dedupeById = <T extends { id: string }>(items: T[]): T[] => {
@@ -1637,6 +1661,12 @@ export class MediTempStore {
     db.excursions = dedupeById(db.excursions);
     db.driver_issues = dedupeById(db.driver_issues);
     db.timeline = dedupeById(db.timeline);
+    db.passports = dedupeById(db.passports || []);
+    db.passport_documents = dedupeById(db.passport_documents || []);
+    db.passport_audit_logs = dedupeById(db.passport_audit_logs || []);
+
+    // Ensure every shipment has a unique Digital Evidence Passport (no duplicates)
+    this.ensureAllShipmentPassportsInDb(db, 'SYSTEM', 'MediTemp Passport Engine', 'SYSTEM');
 
     this.persistSync(db);
     return db;
@@ -1926,12 +1956,13 @@ export class MediTempStore {
       timeline: this.db.timeline.slice(0, 400),
       settings: this.db.settings,
       active_shipment_id: this.db.active_shipment_id,
+      passport_summaries: this.buildPassportSummariesFromDb(this.db),
     };
   }
 
   /**
    * Role-based projection:
-   * - Drivers ONLY receive their assigned shipments, devices, readings, alerts, excursions, and GPS trails.
+   * - Drivers ONLY receive their assigned shipments, devices, readings, alerts, excursions, passports, and GPS trails.
    * - Authority / Admin receive the complete organization fleet view.
    */
   public getPublicStateForSession(session: AuthSession) {
@@ -1966,6 +1997,9 @@ export class MediTempStore {
       timeline: full.timeline.filter((t) => assignedShipmentIds.has(t.shipment_id)),
       settings: full.settings,
       active_shipment_id: driverActiveShipment?.id || '',
+      passport_summaries: full.passport_summaries.filter((p) =>
+        assignedShipmentIds.has(p.passport.shipment_id)
+      ),
     };
   }
 
@@ -2239,6 +2273,7 @@ export class MediTempStore {
       status: evaluation.status,
       sensor_connected: params.sensorConnected,
       is_simulated: params.isSimulated,
+      source_type: params.isSimulated ? 'SENSOR_SIMULATED' : 'SENSOR_LIVE',
       recorded_at: nowIso,
     };
 
@@ -3093,6 +3128,11 @@ export class MediTempStore {
     const shipment: ShipmentRecord = {
       ...cleanInput,
       id: `shp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      batch_number:
+        typeof input.batch_number === 'string' && input.batch_number.trim()
+          ? input.batch_number.trim().slice(0, 64)
+          : `BATCH-${input.shipment_code.replace(/[^A-Z0-9]/gi, '').slice(-6).toUpperCase() || '2026'}`,
+      dispatch_date: input.dispatch_date || input.start_time || new Date().toISOString(),
       organization_id: input.organization_id || this.db.organizations[0]?.id || 'org-ne-pharma-01',
       driver_id: matchedDriver?.id || input.driver_id,
       driver_phone: input.driver_phone || matchedDriver?.phone || '+91 99380 00000',
@@ -3126,7 +3166,10 @@ export class MediTempStore {
       title: `Shipment ${shipment.shipment_code} Scheduled`,
       detail: `${shipment.origin} → ${shipment.destination} (${shipment.driver_name} · ${shipment.vehicle_id})`,
       actor_name: actorName,
+      source: 'Dispatch Manifest',
     });
+
+    this.ensurePassportForShipmentInternal(this.db, shipment, 'SYSTEM', actorName, 'authority');
 
     this.persistSync();
     this.broadcastFullSync();
@@ -3478,5 +3521,878 @@ export class MediTempStore {
 
   public broadcastFullSync() {
     this.onBroadcast('state:sync');
+  }
+
+  // ==========================================================================
+  // Digital Evidence Passport Module
+  // ==========================================================================
+
+  private generateUniquePassportId(db: PersistedDatabase): string {
+    const year = new Date().getFullYear();
+    for (let i = 0; i < 20; i++) {
+      const candidate = `DEP-${year}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      if (!(db.passports || []).some((p) => p.id === candidate)) {
+        return candidate;
+      }
+    }
+    return `DEP-${year}-${Date.now().toString(36).toUpperCase()}`;
+  }
+
+  private deriveBatchNumber(shipment: ShipmentRecord): string {
+    if (shipment.batch_number && shipment.batch_number.trim()) {
+      return shipment.batch_number.trim();
+    }
+    const clean = shipment.shipment_code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    return `LOT-${clean || shipment.id.toUpperCase()}`;
+  }
+
+  private appendPassportAuditInternal(
+    db: PersistedDatabase,
+    entry: Omit<PassportAuditRecord, 'id' | 'created_at'> & { created_at?: string }
+  ): PassportAuditRecord {
+    db.passport_audit_logs = db.passport_audit_logs || [];
+    const record: PassportAuditRecord = {
+      id: `paud-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      passport_id: entry.passport_id,
+      shipment_id: entry.shipment_id,
+      event_type: entry.event_type,
+      actor_id: entry.actor_id,
+      actor_name: entry.actor_name,
+      actor_role: entry.actor_role,
+      summary: entry.summary,
+      previous_value: entry.previous_value,
+      new_value: entry.new_value,
+      created_at: entry.created_at || new Date().toISOString(),
+    };
+    db.passport_audit_logs.push(record);
+    return record;
+  }
+
+  private computeEvidenceSnapshotFromDb(
+    db: PersistedDatabase,
+    shipment: ShipmentRecord
+  ): PassportEvidenceSnapshot {
+    const medicine = db.medicines.find((m) => m.id === shipment.medicine_id) || null;
+    const minT = medicine?.min_temperature ?? 2.0;
+    const maxT = medicine?.max_temperature ?? 8.0;
+    const margin = medicine?.warning_margin ?? 0.5;
+    const rangeLabel = medicine?.recommended_range || `${minT.toFixed(1)}°C to ${maxT.toFixed(1)}°C`;
+
+    const readings = db.readings
+      .filter((r) => r.shipment_id === shipment.id)
+      .sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at));
+
+    let measuredLive = 0;
+    let simulated = 0;
+    let manual = 0;
+    let missingOrError = 0;
+    const validTemps: number[] = [];
+
+    for (const r of readings) {
+      if (!r.sensor_connected || r.temperature === null || !Number.isFinite(r.temperature)) {
+        missingOrError += 1;
+        continue;
+      }
+      validTemps.push(r.temperature);
+      if (r.source_type === 'MANUAL_ENTRY') {
+        manual += 1;
+      } else if (r.source_type === 'SENSOR_SIMULATED' || r.is_simulated) {
+        simulated += 1;
+      } else {
+        measuredLive += 1;
+      }
+    }
+
+    const staleTimeout = db.settings.stale_timeout_seconds ?? 20;
+    const gapThresholdSec = Math.max(staleTimeout * 3, 600);
+    const dataGaps: PassportTemperatureGap[] = [];
+    for (let i = 1; i < readings.length; i++) {
+      const prevMs = Date.parse(readings[i - 1].recorded_at);
+      const currMs = Date.parse(readings[i].recorded_at);
+      if (!Number.isFinite(prevMs) || !Number.isFinite(currMs)) continue;
+      const diffSec = Math.floor((currMs - prevMs) / 1000);
+      if (diffSec > gapThresholdSec) {
+        dataGaps.push({
+          start_at: readings[i - 1].recorded_at,
+          end_at: readings[i].recorded_at,
+          gap_seconds: diffSec,
+          reason: `Telemetry interval gap of ${Math.round(diffSec / 60)} min exceeded ${Math.round(gapThresholdSec / 60)} min threshold`,
+        });
+      }
+    }
+
+    const anomalies: PassportAnomalyItem[] = [];
+    for (const exc of db.excursions.filter((e) => e.shipment_id === shipment.id)) {
+      anomalies.push({
+        id: `anom-exc-${exc.id}`,
+        type: 'EXCURSION',
+        severity: 'CRITICAL',
+        title:
+          exc.direction === 'ABOVE_MAX'
+            ? `Temperature Above ${maxT.toFixed(1)}°C Limit`
+            : `Temperature Below ${minT.toFixed(1)}°C Limit`,
+        detail: `Peak ${exc.max_temperature.toFixed(1)}°C / Low ${exc.min_temperature.toFixed(1)}°C for ${exc.duration_seconds}s`,
+        temperature: exc.direction === 'ABOVE_MAX' ? exc.max_temperature : exc.min_temperature,
+        recorded_at: exc.start_time,
+      });
+    }
+
+    for (const alt of db.alerts.filter((a) => a.shipment_id === shipment.id)) {
+      if (alt.severity === 'CRITICAL' && anomalies.some((x) => x.recorded_at === alt.created_at)) {
+        continue;
+      }
+      anomalies.push({
+        id: `anom-alt-${alt.id}`,
+        type:
+          alt.severity === 'ERROR'
+            ? 'SENSOR_ERROR'
+            : alt.severity === 'CRITICAL'
+            ? 'EXCURSION'
+            : 'WARNING',
+        severity: alt.severity,
+        title: alt.alert_type.replaceAll('_', ' '),
+        detail: alt.message,
+        temperature: alt.temperature,
+        recorded_at: alt.created_at,
+      });
+    }
+
+    for (const gap of dataGaps) {
+      anomalies.push({
+        id: `anom-gap-${gap.start_at}`,
+        type: 'SENSOR_GAP',
+        severity: 'WARNING',
+        title: 'Sensor Telemetry Gap Detected',
+        detail: gap.reason,
+        temperature: null,
+        recorded_at: gap.start_at,
+      });
+    }
+
+    anomalies.sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at));
+
+    const totalReadings = readings.length;
+    let completeness = 0;
+    if (totalReadings > 0) {
+      const validRatio = validTemps.length / totalReadings;
+      const gapPenalty = Math.min(35, dataGaps.length * 10);
+      const countBonus = totalReadings >= 15 ? 1 : totalReadings / 15;
+      completeness = Math.max(0, Math.min(100, Math.round(validRatio * countBonus * 100 - gapPenalty)));
+    }
+
+    const avgTemp =
+      validTemps.length > 0
+        ? Number((validTemps.reduce((acc, v) => acc + v, 0) / validTemps.length).toFixed(2))
+        : null;
+
+    return {
+      min_recorded_temp: validTemps.length > 0 ? Number(Math.min(...validTemps).toFixed(1)) : null,
+      max_recorded_temp: validTemps.length > 0 ? Number(Math.max(...validTemps).toFixed(1)) : null,
+      avg_recorded_temp: avgTemp,
+      total_readings: totalReadings,
+      measured_live_count: measuredLive,
+      simulated_count: simulated,
+      manual_entry_count: manual,
+      missing_or_error_count: missingOrError,
+      data_completeness_percent: completeness,
+      data_gaps: dataGaps,
+      anomalies,
+      product_min_temp: minT,
+      product_max_temp: maxT,
+      product_warning_margin: margin,
+      product_range_label: rangeLabel,
+    };
+  }
+
+  private ensurePassportForShipmentInternal(
+    db: PersistedDatabase,
+    shipment: ShipmentRecord,
+    actorId: string,
+    actorName: string,
+    actorRole: UserRole | 'SYSTEM'
+  ): { passport: DigitalEvidencePassport; created: boolean } {
+    db.passports = db.passports || [];
+    const existing = db.passports.find((p) => p.shipment_id === shipment.id);
+    if (existing) {
+      // Keep non-verification reference fields synchronized with shipment updates
+      const med = db.medicines.find((m) => m.id === shipment.medicine_id);
+      existing.shipment_code = shipment.shipment_code;
+      existing.product_id = shipment.medicine_id;
+      existing.product_name = med?.medicine_name ?? existing.product_name;
+      existing.batch_number = shipment.batch_number || existing.batch_number;
+      existing.origin = shipment.origin;
+      existing.destination = shipment.destination;
+      existing.dispatch_date = shipment.dispatch_date || shipment.start_time || existing.dispatch_date;
+      existing.expected_delivery_date = shipment.estimated_delivery || existing.expected_delivery_date;
+      return { passport: existing, created: false };
+    }
+
+    const med = db.medicines.find((m) => m.id === shipment.medicine_id);
+    const evidence = this.computeEvidenceSnapshotFromDb(db, shipment);
+    const docsCount = (db.passport_documents || []).filter((d) => d.shipment_id === shipment.id).length;
+
+    let initialStatus: PassportVerificationStatus = 'PENDING_REVIEW';
+    if (evidence.total_readings === 0 && docsCount === 0) {
+      initialStatus = 'INCOMPLETE_DATA';
+    } else if (evidence.data_completeness_percent < 50 || evidence.missing_or_error_count > 0) {
+      initialStatus = 'PARTIALLY_VERIFIED';
+    }
+
+    const nowIso = new Date().toISOString();
+    const passport: DigitalEvidencePassport = {
+      id: this.generateUniquePassportId(db),
+      shipment_id: shipment.id,
+      shipment_code: shipment.shipment_code,
+      product_id: shipment.medicine_id,
+      product_name: med?.medicine_name ?? 'Pharmaceutical Cold-Chain Cargo',
+      batch_number: this.deriveBatchNumber(shipment),
+      origin: shipment.origin,
+      destination: shipment.destination,
+      dispatch_date: shipment.dispatch_date || shipment.start_time || shipment.created_at,
+      expected_delivery_date: shipment.estimated_delivery,
+      verification_status: initialStatus,
+      verified_by_id: null,
+      verified_by_name: null,
+      verified_at: null,
+      verification_notes: null,
+      ai_summary: null,
+      qr_token: crypto.randomBytes(18).toString('base64url'),
+      created_at: shipment.created_at || nowIso,
+      updated_at: nowIso,
+      created_by: actorName,
+    };
+
+    db.passports.unshift(passport);
+    this.appendPassportAuditInternal(db, {
+      passport_id: passport.id,
+      shipment_id: shipment.id,
+      event_type: 'PASSPORT_CREATED',
+      actor_id: actorId,
+      actor_name: actorName,
+      actor_role: actorRole,
+      summary: `Digital Evidence Passport ${passport.id} generated for shipment ${shipment.shipment_code}`,
+      previous_value: null,
+      new_value: initialStatus,
+      created_at: passport.created_at,
+    });
+
+    return { passport, created: true };
+  }
+
+  private ensureAllShipmentPassportsInDb(
+    db: PersistedDatabase,
+    actorId: string,
+    actorName: string,
+    actorRole: UserRole | 'SYSTEM'
+  ) {
+    for (const shipment of db.shipments) {
+      this.ensurePassportForShipmentInternal(db, shipment, actorId, actorName, actorRole);
+    }
+  }
+
+  public ensurePassportForShipment(
+    shipmentId: string,
+    actorId: string,
+    actorName: string,
+    actorRole: UserRole
+  ): { passport: DigitalEvidencePassport; created: boolean } | null {
+    const shipment = this.getShipment(shipmentId);
+    if (!shipment) return null;
+    const res = this.ensurePassportForShipmentInternal(this.db, shipment, actorId, actorName, actorRole);
+    if (res.created) {
+      this.persistSync();
+      this.broadcastFullSync();
+    }
+    return res;
+  }
+
+  private buildPassportSummariesFromDb(db: PersistedDatabase): PassportSummaryItem[] {
+    return (db.passports || []).map((passport) => {
+      const shipment = db.shipments.find((s) => s.id === passport.shipment_id);
+      const evidence = shipment
+        ? this.computeEvidenceSnapshotFromDb(db, shipment)
+        : {
+            min_recorded_temp: null,
+            max_recorded_temp: null,
+            avg_recorded_temp: null,
+            total_readings: 0,
+            measured_live_count: 0,
+            simulated_count: 0,
+            manual_entry_count: 0,
+            missing_or_error_count: 0,
+            data_completeness_percent: 0,
+            data_gaps: [],
+            anomalies: [],
+            product_min_temp: 2,
+            product_max_temp: 8,
+            product_warning_margin: 0.5,
+            product_range_label: '2.0°C to 8.0°C',
+          };
+      const documentsCount = (db.passport_documents || []).filter((d) => d.passport_id === passport.id).length;
+      const auditCount = (db.passport_audit_logs || []).filter((a) => a.passport_id === passport.id).length;
+      return {
+        passport,
+        shipment_status: shipment?.status ?? 'Scheduled',
+        device_id: shipment?.device_id ?? 'UNASSIGNED',
+        evidence,
+        documents_count: documentsCount,
+        audit_count: auditCount,
+      };
+    });
+  }
+
+  public listPassportSummariesForSession(session: AuthSession): PassportSummaryItem[] {
+    const all = this.buildPassportSummariesFromDb(this.db);
+    if (isAuthorityRole(session.role)) {
+      return all;
+    }
+    return all.filter((item) => this.isShipmentAssignedToDriver(item.passport.shipment_id, session));
+  }
+
+  public findPassportByIdOrShipment(idOrCode: string): DigitalEvidencePassport | undefined {
+    const norm = idOrCode.trim().toLowerCase();
+    return (this.db.passports || []).find(
+      (p) =>
+        p.id.toLowerCase() === norm ||
+        p.shipment_id.toLowerCase() === norm ||
+        p.shipment_code.toLowerCase() === norm
+    );
+  }
+
+  private buildPassportJourney(passport: DigitalEvidencePassport): PassportJourneyEvent[] {
+    const events: PassportJourneyEvent[] = [];
+    const shipment = this.getShipment(passport.shipment_id);
+
+    for (const tl of this.db.timeline.filter((t) => t.shipment_id === passport.shipment_id)) {
+      events.push({
+        id: tl.id,
+        event_type: tl.event_type,
+        title: tl.title,
+        detail: tl.detail,
+        timestamp: tl.created_at,
+        source: tl.source || (tl.actor_name.startsWith('MTG-') ? 'IoT Sensor Telemetry' : 'Operations Log'),
+        actor: tl.actor_name,
+        is_verified_observation: true,
+      });
+    }
+
+    // Include temperature telemetry reception summary if readings exist
+    const readings = this.db.readings
+      .filter((r) => r.shipment_id === passport.shipment_id)
+      .sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at));
+    if (readings.length > 0) {
+      const first = readings[0];
+      const last = readings[readings.length - 1];
+      events.push({
+        id: `jrn-readings-${passport.shipment_id}`,
+        event_type: 'TEMPERATURE_READINGS_RECEIVED',
+        title: `Temperature Telemetry Window (${readings.length} readings)`,
+        detail: `Recorded from ${first.recorded_at} to ${last.recorded_at} via ${first.device_id}.`,
+        timestamp: first.recorded_at,
+        source: first.is_simulated ? 'Demo Telemetry Engine' : 'ESP32 Hardware Probe',
+        actor: first.device_id,
+        is_verified_observation: !first.is_simulated,
+      });
+    }
+
+    // Include driver field reports (delays, roadblocks, reefer issues)
+    for (const iss of this.db.driver_issues.filter((i) => i.shipment_id === passport.shipment_id)) {
+      events.push({
+        id: `jrn-iss-${iss.id}`,
+        event_type: iss.category === 'ROAD_LANDSLIDE' ? 'DELAY_EVENT' : 'RISK_ALERT',
+        title: `Driver Field Event: ${iss.category.replaceAll('_', ' ')}`,
+        detail: iss.message,
+        timestamp: iss.created_at,
+        source: 'Driver Mobile Portal',
+        actor: iss.driver_name,
+        is_verified_observation: true,
+      });
+    }
+
+    // Include passport audit events for creation, evidence uploads, and human verification
+    for (const aud of (this.db.passport_audit_logs || []).filter((a) => a.passport_id === passport.id)) {
+      if (['EVIDENCE_UPLOADED', 'VERIFICATION_ACTION', 'REVIEW_DECISION', 'PASSPORT_CREATED'].includes(aud.event_type)) {
+        events.push({
+          id: `jrn-aud-${aud.id}`,
+          event_type: aud.event_type,
+          title: aud.event_type.replaceAll('_', ' '),
+          detail: aud.summary,
+          timestamp: aud.created_at,
+          source: 'Digital Evidence Passport Audit',
+          actor: aud.actor_name,
+          is_verified_observation: true,
+        });
+      }
+    }
+
+    // Sort strictly chronologically (oldest -> newest)
+    events.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+
+    if (events.length === 0 && shipment) {
+      events.push({
+        id: `jrn-fallback-${shipment.id}`,
+        event_type: 'CREATED',
+        title: `Shipment ${shipment.shipment_code} Registered`,
+        detail: `${shipment.origin} → ${shipment.destination}`,
+        timestamp: shipment.created_at,
+        source: 'MediTemp Registry',
+        actor: passport.created_by,
+        is_verified_observation: true,
+      });
+    }
+
+    return events;
+  }
+
+  public getPassportDetailForSession(
+    idOrShipment: string,
+    session: AuthSession,
+    originBaseUrl: string
+  ): { ok: true; detail: ReturnType<MediTempStore['composePassportDetail']> } | { ok: false; status: 403 | 404; error: string } {
+    const passport = this.findPassportByIdOrShipment(idOrShipment);
+    if (!passport) {
+      return { ok: false, status: 404, error: 'Digital Evidence Passport not found' };
+    }
+    if (!this.isShipmentAssignedToDriver(passport.shipment_id, session)) {
+      return { ok: false, status: 403, error: 'Access denied for this shipment passport' };
+    }
+    return {
+      ok: true,
+      detail: this.composePassportDetail(passport, originBaseUrl),
+    };
+  }
+
+  private composePassportDetail(passport: DigitalEvidencePassport, originBaseUrl: string) {
+    const shipment = this.getShipment(passport.shipment_id)!;
+    const medicine = this.getMedicine(shipment.medicine_id) || null;
+    const rawDev = this.getDevice(shipment.device_id);
+    const device = rawDev
+      ? (() => {
+          const { device_token_hash: _tok, ...rest } = rawDev;
+          void _tok;
+          return rest;
+        })()
+      : null;
+
+    const readings = this.db.readings
+      .filter((r) => r.shipment_id === shipment.id)
+      .sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at));
+    const excursions = this.db.excursions.filter((e) => e.shipment_id === shipment.id);
+    const alerts = this.db.alerts.filter((a) => a.shipment_id === shipment.id);
+    const evidence = this.computeEvidenceSnapshotFromDb(this.db, shipment);
+    const journey = this.buildPassportJourney(passport);
+    const documents = (this.db.passport_documents || [])
+      .filter((d) => d.passport_id === passport.id)
+      .map(({ storage_key: _sk, ...rest }) => {
+        void _sk;
+        return rest;
+      });
+    const auditLogs = (this.db.passport_audit_logs || [])
+      .filter((a) => a.passport_id === passport.id)
+      .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+
+    const cleanOrigin = originBaseUrl.replace(/\/+$/, '');
+    const verificationUrl = `${cleanOrigin}/passport/verify/${encodeURIComponent(passport.id)}?t=${encodeURIComponent(passport.qr_token)}`;
+
+    return {
+      passport,
+      shipment,
+      medicine,
+      device,
+      readings,
+      excursions,
+      alerts,
+      evidence,
+      journey,
+      documents,
+      audit_logs: auditLogs,
+      verification_url: verificationUrl,
+    };
+  }
+
+  /**
+   * Strictly server-side projected public-safe QR verification view.
+   * Never exposes product name, batch number, shipment code, driver PII, GPS coordinates, documents, or audit actors.
+   */
+  public getPublicPassportProjection(
+    passportId: string,
+    qrToken: string
+  ): { ok: true; view: PublicSafePassportView } | { ok: false; status: 403 | 404; error: string } {
+    const passport = (this.db.passports || []).find((p) => p.id.toLowerCase() === passportId.trim().toLowerCase());
+    if (!passport) {
+      return { ok: false, status: 404, error: 'Passport not found' };
+    }
+    if (!qrToken || !safeCompareSecret(qrToken.trim(), passport.qr_token)) {
+      return { ok: false, status: 403, error: 'Valid QR verification token is required' };
+    }
+
+    const shipment = this.getShipment(passport.shipment_id);
+    if (!shipment) {
+      return { ok: false, status: 404, error: 'Linked shipment unavailable' };
+    }
+
+    const evidence = this.computeEvidenceSnapshotFromDb(this.db, shipment);
+    const docsCount = (this.db.passport_documents || []).filter((d) => d.passport_id === passport.id).length;
+
+    const statusMeta: Record<PassportVerificationStatus, { label: string; description: string }> = {
+      VERIFIED: {
+        label: 'Verified',
+        description: 'Supporting cold-chain evidence has been checked by an authorized QA reviewer.',
+      },
+      PARTIALLY_VERIFIED: {
+        label: 'Partially Verified',
+        description: 'Some cold-chain evidence is recorded, but telemetry gaps or review items remain.',
+      },
+      PENDING_REVIEW: {
+        label: 'Pending Review',
+        description: 'Telemetry and journey records are awaiting authorized human QA review.',
+      },
+      INCOMPLETE_DATA: {
+        label: 'Incomplete Data',
+        description: 'Insufficient evidence currently available to establish complete shipment history.',
+      },
+    };
+
+    const tempStatus: PublicSafePassportView['temperature_evidence_status'] =
+      evidence.total_readings === 0 || evidence.data_completeness_percent < 40
+        ? 'INCOMPLETE_DATA'
+        : evidence.anomalies.some((a) => a.severity === 'CRITICAL')
+        ? 'ANOMALY_DETECTED'
+        : 'WITHIN_RANGE';
+
+    return {
+      ok: true,
+      view: {
+        passport_id: passport.id,
+        verification_status: passport.verification_status,
+        status_label: statusMeta[passport.verification_status].label,
+        status_description: statusMeta[passport.verification_status].description,
+        transit_status: shipment.status,
+        origin_region: shipment.origin_state || 'Eastern India',
+        destination_region: shipment.destination_state || 'Eastern India',
+        dispatch_date: passport.dispatch_date,
+        expected_delivery_date: passport.expected_delivery_date,
+        verified_at: passport.verified_at ?? null,
+        temperature_evidence_status: tempStatus,
+        data_completeness_percent: evidence.data_completeness_percent,
+        total_readings_logged: evidence.total_readings,
+        anomalies_detected_count: evidence.anomalies.length,
+        documents_attached_count: docsCount,
+        requires_authentication_for_full_passport: true,
+        public_notice:
+          'Public QR summary intentionally omits confidential product, batch, shipment, route, and operator details. Sign in as an authorized MediTemp Guardian user to inspect full records.',
+      },
+    };
+  }
+
+  public recordPassportMilestone(params: {
+    passportId: string;
+    eventType: 'PACKED' | 'DISPATCH_CONFIRMED' | 'ROUTE_CHANGE' | 'DELAY_EVENT';
+    title: string;
+    detail: string;
+    actorId: string;
+    actorName: string;
+    actorRole: UserRole;
+  }): { ok: true; passport: DigitalEvidencePassport } | { ok: false; status: 404; error: string } {
+    const passport = (this.db.passports || []).find((p) => p.id === params.passportId);
+    if (!passport) return { ok: false, status: 404, error: 'Passport not found' };
+
+    const nowIso = new Date().toISOString();
+    this.addTimelineEvent({
+      shipment_id: passport.shipment_id,
+      event_type: params.eventType,
+      title: params.title.trim().slice(0, 120),
+      detail: params.detail.trim().slice(0, 500),
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      source: 'Authorized Operations Entry',
+      created_at: nowIso,
+    });
+
+    if (params.eventType === 'DISPATCH_CONFIRMED') {
+      passport.dispatch_date = passport.dispatch_date || nowIso;
+    }
+    passport.updated_at = nowIso;
+
+    this.appendPassportAuditInternal(this.db, {
+      passport_id: passport.id,
+      shipment_id: passport.shipment_id,
+      event_type: 'MILESTONE_RECORDED',
+      actor_id: params.actorId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      summary: `${params.eventType.replaceAll('_', ' ')}: ${params.title.trim().slice(0, 120)}`,
+      previous_value: null,
+      new_value: params.eventType,
+      created_at: nowIso,
+    });
+
+    this.persistSync();
+    this.broadcastFullSync();
+    return { ok: true, passport };
+  }
+
+  public recordManualTemperatureEvidence(params: {
+    passportId: string;
+    temperature: number;
+    recordedAt?: string;
+    notes?: string;
+    actorId: string;
+    actorName: string;
+    actorRole: UserRole;
+  }): { ok: true; reading: TemperatureReading } | { ok: false; status: 400 | 404; error: string } {
+    const passport = (this.db.passports || []).find((p) => p.id === params.passportId);
+    if (!passport) return { ok: false, status: 404, error: 'Passport not found' };
+    const shipment = this.getShipment(passport.shipment_id);
+    if (!shipment) return { ok: false, status: 404, error: 'Shipment not found' };
+    const medicine = this.getMedicine(shipment.medicine_id) || null;
+
+    const ts =
+      params.recordedAt && Number.isFinite(Date.parse(params.recordedAt))
+        ? new Date(params.recordedAt).toISOString()
+        : new Date().toISOString();
+
+    const evalRes = evaluateTemperatureSafety({
+      temperature: params.temperature,
+      sensorConnected: true,
+      lastTimestamp: ts,
+      staleTimeoutSeconds: 86400 * 365,
+      profile: medicine,
+      deviceConnectionStatus: 'ONLINE',
+      nowMs: Date.parse(ts),
+    });
+
+    const reading: TemperatureReading = {
+      id: `rd-man-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      device_id: `MANUAL-${params.actorId}`,
+      shipment_id: shipment.id,
+      medicine_id: medicine?.id,
+      temperature: Number(params.temperature.toFixed(1)),
+      status: evalRes.status,
+      sensor_connected: true,
+      is_simulated: false,
+      source_type: 'MANUAL_ENTRY',
+      recorded_at: ts,
+    };
+
+    this.db.readings.push(reading);
+    passport.updated_at = new Date().toISOString();
+
+    this.appendPassportAuditInternal(this.db, {
+      passport_id: passport.id,
+      shipment_id: shipment.id,
+      event_type: 'PASSPORT_UPDATED',
+      actor_id: params.actorId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      summary: `Manual temperature log recorded: ${reading.temperature}°C (${params.notes?.trim() || 'Calibration / backup probe check'})`,
+      previous_value: null,
+      new_value: `${reading.temperature}°C @ ${ts}`,
+    });
+
+    this.persistSync();
+    this.broadcastFullSync();
+    return { ok: true, reading };
+  }
+
+  public attachPassportDocument(params: {
+    passportId: string;
+    documentType: PassportDocumentType;
+    originalFileName: string;
+    mimeType: string;
+    buffer: Buffer;
+    notes?: string;
+    actorId: string;
+    actorName: string;
+    actorRole: UserRole;
+  }): { ok: true; document: Omit<EvidenceDocumentRecord, 'storage_key'> } | { ok: false; status: 400 | 404; error: string } {
+    const passport = (this.db.passports || []).find((p) => p.id === params.passportId);
+    if (!passport) return { ok: false, status: 404, error: 'Passport not found' };
+
+    if (!fs.existsSync(PASSPORT_DOCS_DIR)) {
+      fs.mkdirSync(PASSPORT_DOCS_DIR, { recursive: true });
+    }
+
+    const safeExtMap: Record<string, string> = {
+      'application/pdf': '.pdf',
+      'image/png': '.png',
+      'image/jpeg': '.jpg',
+      'text/plain': '.txt',
+      'text/csv': '.csv',
+      'application/json': '.json',
+    };
+    const ext = safeExtMap[params.mimeType] || '.bin';
+    const docId = `doc-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const storageKey = `${docId}${ext}`;
+    const resolvedTarget = path.resolve(PASSPORT_DOCS_DIR, storageKey);
+    if (!resolvedTarget.startsWith(PASSPORT_DOCS_DIR + path.sep)) {
+      return { ok: false, status: 400, error: 'Invalid storage path' };
+    }
+
+    fs.writeFileSync(resolvedTarget, params.buffer);
+    const checksum = crypto.createHash('sha256').update(params.buffer).digest('hex');
+    const sanitizedName = params.originalFileName
+      .replace(/[^a-zA-Z0-9._\- ]+/g, '_')
+      .trim()
+      .slice(0, 120) || `evidence${ext}`;
+
+    const nowIso = new Date().toISOString();
+    const record: EvidenceDocumentRecord = {
+      id: docId,
+      passport_id: passport.id,
+      shipment_id: passport.shipment_id,
+      document_type: params.documentType,
+      file_name: sanitizedName,
+      mime_type: params.mimeType,
+      file_size_bytes: params.buffer.length,
+      storage_key: storageKey,
+      sha256_checksum: checksum,
+      notes: params.notes?.trim().slice(0, 300),
+      uploaded_by_id: params.actorId,
+      uploaded_by_name: params.actorName,
+      uploaded_at: nowIso,
+    };
+
+    this.db.passport_documents = this.db.passport_documents || [];
+    this.db.passport_documents.unshift(record);
+    passport.updated_at = nowIso;
+
+    this.appendPassportAuditInternal(this.db, {
+      passport_id: passport.id,
+      shipment_id: passport.shipment_id,
+      event_type: 'EVIDENCE_UPLOADED',
+      actor_id: params.actorId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      summary: `Uploaded ${params.documentType.replaceAll('_', ' ')}: ${sanitizedName} (${checksum.slice(0, 12)}…)`,
+      previous_value: null,
+      new_value: `${sanitizedName} [${params.documentType}]`,
+      created_at: nowIso,
+    });
+
+    this.persistSync();
+    this.broadcastFullSync();
+    const { storage_key: _sk, ...publicDoc } = record;
+    void _sk;
+    return { ok: true, document: publicDoc };
+  }
+
+  public getPassportDocumentForDownload(
+    passportId: string,
+    docId: string,
+    session: AuthSession
+  ):
+    | { ok: true; filePath: string; document: EvidenceDocumentRecord }
+    | { ok: false; status: 403 | 404; error: string } {
+    const passport = (this.db.passports || []).find((p) => p.id === passportId);
+    if (!passport) return { ok: false, status: 404, error: 'Passport not found' };
+    if (!this.isShipmentAssignedToDriver(passport.shipment_id, session)) {
+      return { ok: false, status: 403, error: 'Unauthorized document access' };
+    }
+    const doc = (this.db.passport_documents || []).find(
+      (d) => d.id === docId && d.passport_id === passport.id
+    );
+    if (!doc) return { ok: false, status: 404, error: 'Document not found' };
+
+    const resolvedPath = path.resolve(PASSPORT_DOCS_DIR, doc.storage_key);
+    if (!resolvedPath.startsWith(PASSPORT_DOCS_DIR + path.sep) || !fs.existsSync(resolvedPath)) {
+      return { ok: false, status: 404, error: 'Document file missing on server storage' };
+    }
+    return { ok: true, filePath: resolvedPath, document: doc };
+  }
+
+  public submitPassportVerification(params: {
+    passportId: string;
+    status: PassportVerificationStatus;
+    notes: string;
+    actorId: string;
+    actorName: string;
+    actorRole: UserRole;
+  }): { ok: true; passport: DigitalEvidencePassport } | { ok: false; status: 400 | 404; error: string } {
+    const passport = (this.db.passports || []).find((p) => p.id === params.passportId);
+    if (!passport) return { ok: false, status: 404, error: 'Passport not found' };
+    const shipment = this.getShipment(passport.shipment_id);
+    if (!shipment) return { ok: false, status: 404, error: 'Shipment not found' };
+
+    const evidence = this.computeEvidenceSnapshotFromDb(this.db, shipment);
+    const docsCount = (this.db.passport_documents || []).filter((d) => d.passport_id === passport.id).length;
+
+    if (params.status === 'VERIFIED' && evidence.total_readings === 0 && docsCount === 0) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Cannot mark passport as Verified without recorded temperature telemetry or attached supporting documents.',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const prevStatus = passport.verification_status;
+    passport.verification_status = params.status;
+    passport.verified_by_id = params.actorId;
+    passport.verified_by_name = params.actorName;
+    passport.verified_at = nowIso;
+    passport.verification_notes = params.notes.trim().slice(0, 600);
+    passport.updated_at = nowIso;
+
+    this.addTimelineEvent({
+      shipment_id: passport.shipment_id,
+      event_type: 'VERIFICATION_ACTION',
+      title: `QA Review Decision: ${params.status.replaceAll('_', ' ')}`,
+      detail: passport.verification_notes || `Updated status from ${prevStatus} to ${params.status}.`,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      source: 'Authorized QA Verification',
+      created_at: nowIso,
+    });
+
+    this.appendPassportAuditInternal(this.db, {
+      passport_id: passport.id,
+      shipment_id: passport.shipment_id,
+      event_type: 'REVIEW_DECISION',
+      actor_id: params.actorId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      summary: `Verification status changed from ${prevStatus} to ${params.status}${passport.verification_notes ? ` — ${passport.verification_notes}` : ''}`,
+      previous_value: prevStatus,
+      new_value: params.status,
+      created_at: nowIso,
+    });
+
+    this.persistSync();
+    this.broadcastFullSync();
+    return { ok: true, passport };
+  }
+
+  public savePassportAiSummary(params: {
+    passportId: string;
+    summary: PassportAiSummary;
+    actorId: string;
+    actorName: string;
+    actorRole: UserRole;
+  }): DigitalEvidencePassport | null {
+    const passport = (this.db.passports || []).find((p) => p.id === params.passportId);
+    if (!passport) return null;
+    const prevModel = passport.ai_summary
+      ? `${passport.ai_summary.predicted_risk_level} (${passport.ai_summary.predicted_risk_score}/100)`
+      : null;
+    passport.ai_summary = params.summary;
+    passport.updated_at = params.summary.generated_at;
+
+    this.appendPassportAuditInternal(this.db, {
+      passport_id: passport.id,
+      shipment_id: passport.shipment_id,
+      event_type: 'AI_RISK_ASSESSED',
+      actor_id: params.actorId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      summary: `Advisory AI assessment (${params.summary.model_version}): ${params.summary.predicted_risk_level} risk (${params.summary.predicted_risk_score}/100, confidence ${params.summary.prediction_confidence}%)`,
+      previous_value: prevModel,
+      new_value: `${params.summary.predicted_risk_level} (${params.summary.predicted_risk_score}/100)`,
+      created_at: params.summary.generated_at,
+    });
+
+    this.persistSync();
+    this.broadcastFullSync();
+    return passport;
   }
 }

@@ -15,6 +15,8 @@ import { AlertsPage } from '@/src/pages/AlertsPage';
 import { ReportsPage } from '@/src/pages/ReportsPage';
 import { DevicesPage } from '@/src/pages/DevicesPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
+import { PassportDashboardPage } from '@/src/pages/PassportDashboardPage';
+import { PublicPassportVerifyPage } from '@/src/pages/PublicPassportVerifyPage';
 import { NortheastMap } from '@/src/components/NortheastMap';
 import { ShipmentDetailModal } from '@/src/components/ShipmentDetailModal';
 import { EASTERN_INDIA_STATES, NortheastState } from '@/shared/northeast';
@@ -23,7 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 
-function FullMapPage() {
+function FullMapPage({ onOpenPassport }: { onOpenPassport?: (id: string) => void }) {
   const { state, nowMs } = useMediTemp();
   const [selectedState, setSelectedState] = useState<NortheastState | 'ALL'>('ALL');
   const [selectedShipment, setSelectedShipment] = useState<ShipmentRecord | null>(null);
@@ -115,7 +117,11 @@ function FullMapPage() {
         </CardContent>
       </Card>
 
-      <ShipmentDetailModal shipment={selectedShipment} onClose={() => setSelectedShipment(null)} />
+      <ShipmentDetailModal
+        shipment={selectedShipment}
+        onClose={() => setSelectedShipment(null)}
+        onOpenPassport={onOpenPassport}
+      />
     </div>
   );
 }
@@ -212,14 +218,53 @@ function getInitialLoginPortalFromPath(): 'admin' | 'driver' {
   return path.startsWith('/driver') ? 'driver' : 'admin';
 }
 
+function parsePublicPassportRoute(
+  pathname = typeof window !== 'undefined' ? window.location.pathname : '',
+  search = typeof window !== 'undefined' ? window.location.search : ''
+): { passportId: string; token: string } | null {
+  const match = pathname.match(/^\/passport\/verify\/([A-Za-z0-9_-]+)\/?$/i);
+  if (!match) return null;
+  const params = new URLSearchParams(search);
+  return {
+    passportId: decodeURIComponent(match[1]),
+    token: params.get('t') ?? '',
+  };
+}
+
 function MainRouter() {
   const [activePage, setActivePage] = useState<NavPageId>('authority');
+  const [selectedPassportId, setSelectedPassportId] = useState<string | null>(null);
+  const [pendingPassportId, setPendingPassportId] = useState<string | null>(null);
+  const [publicVerifyRoute, setPublicVerifyRoute] = useState<{ passportId: string; token: string } | null>(() =>
+    parsePublicPassportRoute()
+  );
   const { authToken, currentUser, state, loading } = useMediTemp();
   const prevUserIdRef = React.useRef<string | null>(null);
 
+  const openPublicVerifyUrl = React.useCallback((url: string) => {
+    try {
+      const parsed = new URL(url, window.location.origin);
+      const next = parsePublicPassportRoute(parsed.pathname, parsed.search);
+      if (next) {
+        window.history.pushState({}, '', `${parsed.pathname}${parsed.search}`);
+        setPublicVerifyRoute(next);
+      }
+    } catch {
+      // Ignore malformed URL
+    }
+  }, []);
+
+  React.useEffect(() => {
+    const onPop = () => {
+      setPublicVerifyRoute(parsePublicPassportRoute());
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   // Enforce URL isolation & default landing routes strictly from server-verified role
   React.useEffect(() => {
-    if (loading) return;
+    if (loading || publicVerifyRoute) return;
     if (!authToken || !currentUser) {
       prevUserIdRef.current = null;
       return;
@@ -229,6 +274,7 @@ function MainRouter() {
     prevUserIdRef.current = currentUser.id;
 
     const enforceRoleLockedPath = () => {
+      if (parsePublicPassportRoute()) return;
       const targetPath = isAuthorityRole(currentUser.role) ? '/authority' : '/driver';
       const currentPath = window.location.pathname.toLowerCase();
       if (isAuthorityRole(currentUser.role)) {
@@ -240,14 +286,22 @@ function MainRouter() {
       }
     };
 
-    if (isNewSessionUser && isAuthorityRole(currentUser.role)) {
-      setActivePage('authority');
+    if (isNewSessionUser) {
+      if (pendingPassportId) {
+        setSelectedPassportId(pendingPassportId);
+        setPendingPassportId(null);
+        if (isAuthorityRole(currentUser.role)) {
+          setActivePage('passports');
+        }
+      } else if (isAuthorityRole(currentUser.role)) {
+        setActivePage('authority');
+      }
     }
     enforceRoleLockedPath();
 
     window.addEventListener('popstate', enforceRoleLockedPath);
     return () => window.removeEventListener('popstate', enforceRoleLockedPath);
-  }, [authToken, currentUser, loading]);
+  }, [authToken, currentUser, loading, pendingPassportId, publicVerifyRoute]);
 
   if (loading) {
     return (
@@ -257,6 +311,32 @@ function MainRouter() {
           <div className="h-96 rounded-xl bg-[var(--mt-surface)] border border-[var(--mt-border)]" />
         </div>
       </div>
+    );
+  }
+
+  // Public-Safe QR Verification View (omits confidential cargo/PII/documents; accessible via valid QR token)
+  if (publicVerifyRoute) {
+    return (
+      <PublicPassportVerifyPage
+        passportId={publicVerifyRoute.passportId}
+        token={publicVerifyRoute.token}
+        isAuthenticated={Boolean(authToken && currentUser)}
+        onRequestSignIn={(pId) => {
+          setPendingPassportId(pId);
+          setPublicVerifyRoute(null);
+          window.history.replaceState({}, '', '/');
+        }}
+        onOpenFullPassport={(pId) => {
+          setSelectedPassportId(pId);
+          setPublicVerifyRoute(null);
+          if (currentUser && isAuthorityRole(currentUser.role)) {
+            setActivePage('passports');
+            window.history.replaceState({}, '', '/authority');
+          } else {
+            window.history.replaceState({}, '', '/driver');
+          }
+        }}
+      />
     );
   }
 
@@ -272,8 +352,18 @@ function MainRouter() {
 
   // Gate 2: Portal A — Driver Portal (Strict isolation from Authority/Admin functions)
   if (!isAuthorityRole(currentUser.role)) {
-    return <DriverPortalPage />;
+    return (
+      <DriverPortalPage
+        initialPassportId={selectedPassportId}
+        onOpenPublicVerify={openPublicVerifyUrl}
+      />
+    );
   }
+
+  const openPassportFromPage = (passportOrShipmentId: string) => {
+    setSelectedPassportId(passportOrShipmentId);
+    setActivePage('passports');
+  };
 
   // Gate 3: Portal B — Organization Authority & Admin Portal (lands on Authority Command Dashboard)
   return (
@@ -289,10 +379,17 @@ function MainRouter() {
       ) : (
         <>
           {activePage === 'authority' && <AuthorityPortalPage onNavigate={(p) => setActivePage(p as NavPageId)} />}
-          {activePage === 'map' && <FullMapPage />}
+          {activePage === 'map' && <FullMapPage onOpenPassport={openPassportFromPage} />}
           {activePage === 'dashboard' && <DashboardPage onNavigate={(p) => setActivePage(p as NavPageId)} />}
           {activePage === 'live' && <LiveMonitoringPage />}
-          {activePage === 'shipments' && <ShipmentsPage />}
+          {activePage === 'shipments' && <ShipmentsPage onOpenPassport={openPassportFromPage} />}
+          {activePage === 'passports' && (
+            <PassportDashboardPage
+              initialPassportId={selectedPassportId}
+              onClearInitial={() => setSelectedPassportId(null)}
+              onOpenPublicVerify={openPublicVerifyUrl}
+            />
+          )}
           {activePage === 'medicines' && <MedicineProfilesPage />}
           {activePage === 'alerts' && <AlertsPage />}
           {activePage === 'reports' && <ReportsPage />}

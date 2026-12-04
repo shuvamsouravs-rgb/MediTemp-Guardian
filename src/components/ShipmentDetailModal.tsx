@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   Cpu,
+  FileCheck2,
   History,
   MapPin,
   Navigation,
@@ -34,9 +35,14 @@ import {
 interface ShipmentDetailModalProps {
   shipment: ShipmentRecord | null;
   onClose: () => void;
+  onOpenPassport?: (passportOrShipmentId: string) => void;
 }
 
-export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipment: propShipment, onClose }) => {
+export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({
+  shipment: propShipment,
+  onClose,
+  onOpenPassport,
+}) => {
   const { state, nowMs, acknowledgeAlert, activateShipment } = useMediTemp();
 
   const shipment = useMemo(() => {
@@ -97,6 +103,11 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
     });
   }, [device, medicine, state?.settings.stale_timeout_seconds, nowMs]);
 
+  const passportSummary = useMemo(() => {
+    if (!shipment || !state?.passport_summaries) return null;
+    return state.passport_summaries.find((p) => p.passport.shipment_id === shipment.id) || null;
+  }, [shipment, state?.passport_summaries]);
+
   const gps = device?.last_gps ?? null;
 
   return (
@@ -131,7 +142,21 @@ export const ShipmentDetailModal: React.FC<ShipmentDetailModalProps> = ({ shipme
                   </DialogDescription>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {onOpenPassport && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const targetId = passportSummary?.passport.id ?? shipment.id;
+                        onClose();
+                        onOpenPassport(targetId);
+                      }}
+                    >
+                      <FileCheck2 className="h-3.5 w-3.5" />
+                      {passportSummary ? passportSummary.passport.id : 'Digital Passport'}
+                    </Button>
+                  )}
                   {shipment.driver_phone && (
                     <a
                       href={`tel:${shipment.driver_phone.replace(/\s+/g, '')}`}

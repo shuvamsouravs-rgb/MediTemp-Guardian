@@ -3,12 +3,19 @@ import { toast } from 'sonner';
 import {
   AlertRecord,
   DeviceRecord,
+  DigitalEvidencePassport,
   DriverIssueReport,
+  EvidenceDocumentRecord,
   ExcursionRecord,
   ExcursionSummary,
   GpsTrailPoint,
   MedicineProfile,
   OrganizationRecord,
+  PassportAiSummary,
+  PassportDetailPayload,
+  PassportDocumentType,
+  PassportSummaryItem,
+  PassportVerificationStatus,
   SafetyEvaluation,
   ShipmentRecord,
   ShipmentTimelineEvent,
@@ -72,6 +79,7 @@ export interface AppStatePayload {
   excursions: ExcursionRecord[];
   driver_issues?: DriverIssueReport[];
   timeline?: ShipmentTimelineEvent[];
+  passport_summaries?: PassportSummaryItem[];
   settings: SystemSettings;
   active_shipment_id: string;
 }
@@ -167,6 +175,35 @@ interface MediTempContextValue {
   rotateDeviceToken: (deviceId: string) => Promise<string | null>;
   updateDevice: (deviceId: string, patch: Partial<DeviceRecord>) => Promise<void>;
   updateSettings: (patch: Partial<SystemSettings>) => Promise<boolean>;
+  // Digital Evidence Passport actions
+  fetchPassportDetail: (passportOrShipmentId: string) => Promise<PassportDetailPayload | null>;
+  ensurePassport: (shipmentId: string) => Promise<DigitalEvidencePassport | null>;
+  recordPassportMilestone: (
+    passportId: string,
+    params: { event_type: 'PACKED' | 'DISPATCH_CONFIRMED' | 'ROUTE_CHANGE' | 'DELAY_EVENT'; title: string; detail?: string }
+  ) => Promise<boolean>;
+  recordManualTemperature: (
+    passportId: string,
+    params: { temperature: number; recorded_at?: string; notes?: string }
+  ) => Promise<boolean>;
+  uploadPassportDocument: (
+    passportId: string,
+    params: {
+      document_type: PassportDocumentType;
+      file_name: string;
+      mime_type: string;
+      content_base64: string;
+      notes?: string;
+    }
+  ) => Promise<Omit<EvidenceDocumentRecord, 'storage_key'> | null>;
+  downloadPassportDocument: (passportId: string, docId: string, fileName: string) => Promise<void>;
+  verifyPassport: (
+    passportId: string,
+    params: { status: PassportVerificationStatus; notes: string }
+  ) => Promise<boolean>;
+  generatePassportAiRisk: (
+    passportId: string
+  ) => Promise<{ ok: true; summary: PassportAiSummary } | { ok: false; error: string }>;
 }
 
 const MediTempContext = createContext<MediTempContextValue | null>(null);
@@ -1606,6 +1643,173 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     [apiCall]
   );
 
+  const fetchPassportDetail = useCallback(
+    async (passportOrShipmentId: string): Promise<PassportDetailPayload | null> => {
+      try {
+        const res = (await apiCall(`/api/passports/${encodeURIComponent(passportOrShipmentId)}`)) as PassportDetailPayload;
+        return res;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Unable to load Digital Evidence Passport');
+        return null;
+      }
+    },
+    [apiCall]
+  );
+
+  const ensurePassport = useCallback(
+    async (shipmentId: string): Promise<DigitalEvidencePassport | null> => {
+      try {
+        const res = (await apiCall('/api/passports/ensure', {
+          method: 'POST',
+          body: JSON.stringify({ shipment_id: shipmentId }),
+        })) as { passport: DigitalEvidencePassport; created: boolean };
+        toast.success(
+          res.created
+            ? `Digital Evidence Passport ${res.passport.id} generated`
+            : `Linked existing Passport ${res.passport.id}`
+        );
+        return res.passport;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to generate passport');
+        return null;
+      }
+    },
+    [apiCall]
+  );
+
+  const recordPassportMilestone = useCallback(
+    async (
+      passportId: string,
+      params: { event_type: 'PACKED' | 'DISPATCH_CONFIRMED' | 'ROUTE_CHANGE' | 'DELAY_EVENT'; title: string; detail?: string }
+    ) => {
+      try {
+        await apiCall(`/api/passports/${encodeURIComponent(passportId)}/milestones`, {
+          method: 'POST',
+          body: JSON.stringify(params),
+        });
+        toast.success('Supply-chain milestone logged in Passport timeline');
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to record milestone');
+        return false;
+      }
+    },
+    [apiCall]
+  );
+
+  const recordManualTemperature = useCallback(
+    async (
+      passportId: string,
+      params: { temperature: number; recorded_at?: string; notes?: string }
+    ) => {
+      try {
+        await apiCall(`/api/passports/${encodeURIComponent(passportId)}/manual-reading`, {
+          method: 'POST',
+          body: JSON.stringify(params),
+        });
+        toast.success('Manual temperature observation recorded (tagged MANUAL_ENTRY)');
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to log manual reading');
+        return false;
+      }
+    },
+    [apiCall]
+  );
+
+  const uploadPassportDocument = useCallback(
+    async (
+      passportId: string,
+      params: {
+        document_type: PassportDocumentType;
+        file_name: string;
+        mime_type: string;
+        content_base64: string;
+        notes?: string;
+      }
+    ): Promise<Omit<EvidenceDocumentRecord, 'storage_key'> | null> => {
+      try {
+        const doc = (await apiCall(`/api/passports/${encodeURIComponent(passportId)}/documents`, {
+          method: 'POST',
+          body: JSON.stringify(params),
+        })) as Omit<EvidenceDocumentRecord, 'storage_key'>;
+        toast.success(`Uploaded ${doc.file_name} to Passport evidence`);
+        return doc;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to upload evidence document');
+        return null;
+      }
+    },
+    [apiCall]
+  );
+
+  const downloadPassportDocument = useCallback(
+    async (passportId: string, docId: string, fileName: string) => {
+      try {
+        const headers: Record<string, string> = { 'X-Requested-With': 'MediTemp-SPA' };
+        if (authTokenRef.current) {
+          headers.Authorization = `Bearer ${authTokenRef.current}`;
+        }
+        const res = await fetch(
+          `/api/passports/${encodeURIComponent(passportId)}/documents/${encodeURIComponent(docId)}/download`,
+          { credentials: 'include', headers }
+        );
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Document download failed');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to download document');
+      }
+    },
+    []
+  );
+
+  const verifyPassport = useCallback(
+    async (passportId: string, params: { status: PassportVerificationStatus; notes: string }) => {
+      try {
+        await apiCall(`/api/passports/${encodeURIComponent(passportId)}/verify`, {
+          method: 'POST',
+          body: JSON.stringify(params),
+        });
+        toast.success(`Passport verification updated to ${params.status.replaceAll('_', ' ')}`);
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to submit verification decision');
+        return false;
+      }
+    },
+    [apiCall]
+  );
+
+  const generatePassportAiRisk = useCallback(
+    async (
+      passportId: string
+    ): Promise<{ ok: true; summary: PassportAiSummary } | { ok: false; error: string }> => {
+      try {
+        const summary = (await apiCall(`/api/passports/${encodeURIComponent(passportId)}/ai-risk`, {
+          method: 'POST',
+        })) as PassportAiSummary;
+        toast.success('Advisory AI Risk Summary generated');
+        return { ok: true, summary };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to generate AI risk summary';
+        toast.error(msg);
+        return { ok: false, error: msg };
+      }
+    },
+    [apiCall]
+  );
+
   return (
     <MediTempContext.Provider
       value={{
@@ -1672,6 +1876,14 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
         rotateDeviceToken,
         updateDevice,
         updateSettings,
+        fetchPassportDetail,
+        ensurePassport,
+        recordPassportMilestone,
+        recordManualTemperature,
+        uploadPassportDocument,
+        downloadPassportDocument,
+        verifyPassport,
+        generatePassportAiRisk,
       }}
     >
       {children}
