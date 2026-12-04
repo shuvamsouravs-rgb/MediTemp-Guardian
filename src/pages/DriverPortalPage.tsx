@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   BellRing,
   CheckCircle2,
+  Cpu,
+  ExternalLink,
   Flag,
   LogOut,
   MapPin,
@@ -18,6 +20,7 @@ import {
   SlidersHorizontal,
   Sun,
   Truck,
+  Usb,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -56,6 +59,16 @@ export const DriverPortalPage: React.FC = () => {
     networkSimulatedOffline,
     offlineQueue,
     nowMs,
+    isEsp32Connected,
+    esp32Transport,
+    esp32ConnectedDevice,
+    isInIframe,
+    usbSerialSupported,
+    usbSerialBlocked,
+    usbSerialConnected,
+    usbSerialConnecting,
+    connectEsp32Usb,
+    disconnectEsp32Usb,
     logout,
     saveThemePreference,
     activateShipment,
@@ -86,7 +99,11 @@ export const DriverPortalPage: React.FC = () => {
     if (!activeShipment) return null;
     return (
       activeAlerts.find(
-        (a) => a.shipment_id === activeShipment.id && a.severity === 'CRITICAL' && !a.acknowledged
+        (a) =>
+          a.shipment_id === activeShipment.id &&
+          a.severity === 'CRITICAL' &&
+          !a.acknowledged &&
+          a.alarm_status === 'ACTIVE'
       ) || null
     );
   }, [activeAlerts, activeShipment]);
@@ -243,6 +260,73 @@ export const DriverPortalPage: React.FC = () => {
       </header>
 
       <main className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
+        {/* ESP32 DevKit Connection Status Banner */}
+        {isEsp32Connected ? (
+          <div className="rounded-xl border border-emerald-500/50 bg-emerald-50 dark:bg-emerald-950/35 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5">
+              <div className="h-8 w-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
+                <Cpu className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <div>
+                <p className="font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>ESP32 DevKit is connected</span>
+                </p>
+                <p className="text-emerald-800/85 dark:text-emerald-300/85 font-mono">
+                  {esp32ConnectedDevice?.id ?? activeDevice?.id ?? 'MTG-ESP32-001'} ·{' '}
+                  {esp32Transport === 'USB_SERIAL' ? 'USB Serial (115200 baud)' : 'Wi-Fi Live IoT'}
+                  {esp32ConnectedDevice?.sensor_connected && esp32ConnectedDevice.current_temperature !== null
+                    ? ` · DS18B20: ${esp32ConnectedDevice.current_temperature.toFixed(1)} °C`
+                    : ''}
+                </p>
+              </div>
+            </div>
+            {usbSerialConnected && (
+              <Button size="sm" variant="outline" onClick={() => void disconnectEsp32Usb()}>
+                Disconnect USB
+              </Button>
+            )}
+          </div>
+        ) : (
+          !isDemo && (
+            <div className="rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-solid)] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5">
+                <Cpu className="h-5 w-5 text-[var(--mt-text-subtle)] shrink-0" />
+                <div>
+                  <p className="font-semibold text-[var(--mt-text)]">ESP32 DevKit Not Connected</p>
+                  <p className="text-[var(--mt-text-muted)]">
+                    Awaiting live Wi-Fi telemetry from {activeDevice?.id ?? 'MTG-ESP32-001'} or direct USB serial connection.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {usbSerialSupported && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={usbSerialConnecting}
+                    onClick={() => void connectEsp32Usb(activeDevice?.id ?? 'MTG-ESP32-001')}
+                  >
+                    <Usb className="h-3.5 w-3.5" />
+                    {usbSerialConnecting ? 'Connecting...' : 'Connect ESP32 DevKit (USB)'}
+                  </Button>
+                )}
+                {(isInIframe || usbSerialBlocked || !usbSerialSupported) && (
+                  <a
+                    href={typeof window !== 'undefined' ? window.location.href : '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-500/45 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 text-xs font-semibold transition-colors"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Open in New Tab (USB)
+                  </a>
+                )}
+              </div>
+            </div>
+          )
+        )}
+
         {/* Offline / Weak Network Connectivity Banner */}
         {(!isOnline || offlineQueue.length > 0) && (
           <div className="rounded-2xl dark:rounded-xl border border-[#FCD4AF] dark:border-amber-500/50 bg-[#FFF0E3] dark:bg-amber-950/40 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">

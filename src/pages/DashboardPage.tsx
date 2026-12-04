@@ -40,10 +40,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     evaluation,
     excursionSummary,
     acknowledgeAlert,
+    isEsp32Connected,
+    esp32Transport,
+    esp32ConnectedDevice,
   } = useMediTemp();
 
   const isDemo = state?.settings.operation_mode === 'DEMO';
-  const unackCritical = activeAlerts.filter((a) => !a.acknowledged && a.severity === 'CRITICAL');
+  const unackCritical = activeAlerts.filter(
+    (a) => !a.acknowledged && a.severity === 'CRITICAL' && a.alarm_status === 'ACTIVE'
+  );
   const recentActiveAlerts = activeAlerts.filter((a) => !a.acknowledged).slice(0, 5);
 
   const heuristicRisk = useMemo(
@@ -102,6 +107,32 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
   return (
     <div className="space-y-6">
+      {/* Live ESP32 DevKit Status Banner */}
+      {isEsp32Connected && (
+        <div className="rounded-xl border border-emerald-500/45 bg-emerald-50 dark:bg-emerald-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5">
+            <Cpu className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <div>
+              <p className="font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>ESP32 DevKit is connected</span>
+              </p>
+              <p className="text-emerald-800/85 dark:text-emerald-300/85 font-mono">
+                {esp32ConnectedDevice?.id ?? activeDevice?.id ?? 'MTG-ESP32-001'} ·{' '}
+                {esp32Transport === 'USB_SERIAL' ? 'USB Serial (115200 baud)' : 'Wi-Fi Live Telemetry'}
+                {esp32ConnectedDevice?.sensor_connected && esp32ConnectedDevice.current_temperature !== null
+                  ? ` · DS18B20 Probe: ${esp32ConnectedDevice.current_temperature.toFixed(1)} °C`
+                  : ''}
+              </p>
+            </div>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => onNavigate('devices')}>
+            Open ESP32 Console
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      )}
+
       {/* Critical Excursion Top Banner */}
       {(evaluation.status === 'CRITICAL' || unackCritical.length > 0) && (
         <div
@@ -139,7 +170,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               <div>
                 <p className="text-xs font-mono text-[var(--mt-accent-text)] flex items-center gap-1.5">
                   <Snowflake className="h-3.5 w-3.5" />
-                  {isDemo ? 'SIMULATED DATA' : 'LIVE ESP32 TELEMETRY'}
+                  {isEsp32Connected
+                    ? 'ESP32 DEVKIT CONNECTED'
+                    : isDemo
+                    ? 'SIMULATED DATA'
+                    : 'LIVE ESP32 TELEMETRY'}
                   {activeDevice ? ` · ${activeDevice.id}` : ''}
                 </p>
                 <CardTitle className="text-lg mt-0.5">Current Cargo Temperature</CardTitle>

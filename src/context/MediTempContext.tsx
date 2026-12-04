@@ -96,6 +96,19 @@ interface MediTempContextValue {
   unacknowledgedCount: number;
   evaluation: SafetyEvaluation;
   excursionSummary: ExcursionSummary;
+  // ESP32 Live Connection & USB Web Serial Bridge
+  isEsp32Connected: boolean;
+  esp32Transport: 'USB_SERIAL' | 'WIFI_HTTP' | null;
+  esp32ConnectedDevice: ClientDeviceRecord | null;
+  isInIframe: boolean;
+  usbSerialSupported: boolean;
+  usbSerialBlocked: boolean;
+  usbSerialConnected: boolean;
+  usbSerialConnecting: boolean;
+  usbSerialPortLabel: string | null;
+  usbSerialLogs: string[];
+  connectEsp32Usb: (deviceId?: string) => Promise<boolean>;
+  disconnectEsp32Usb: () => Promise<void>;
   // Auth
   loginWithPassword: (
     identifier: string,
@@ -182,6 +195,23 @@ function dedupeById<T extends { id: string }>(items: T[]): T[] {
   return Array.from(new Map(items.map((item) => [item.id, item])).values());
 }
 
+interface SerialPortLike {
+  open: (options: { baudRate: number }) => Promise<void>;
+  close: () => Promise<void>;
+  readable?: ReadableStream<Uint8Array> | null;
+  writable?: WritableStream<Uint8Array> | null;
+  getInfo?: () => { usbVendorId?: number; usbProductId?: number };
+  addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
+}
+
+type NavigatorWithSerial = Navigator & {
+  serial?: {
+    requestPort: (options?: unknown) => Promise<SerialPortLike>;
+    getPorts?: () => Promise<SerialPortLike[]>;
+  };
+};
+
 export function MediTempProvider({ children }: { children: React.ReactNode }) {
   const { setThemePreference } = useTheme();
   const [authCatalog, setAuthCatalog] = useState<AuthCatalog | null>(null);
@@ -197,11 +227,38 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
   const [offlineQueue, setOfflineQueue] = useState<OfflineQueueItem[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  // ESP32 USB Web Serial Bridge state
+  const [usbSerialConnected, setUsbSerialConnected] = useState(false);
+  const [usbSerialConnecting, setUsbSerialConnecting] = useState(false);
+  const [usbSerialBlocked, setUsbSerialBlocked] = useState(false);
+  const [usbSerialPortLabel, setUsbSerialPortLabel] = useState<string | null>(null);
+  const [usbSerialDeviceId, setUsbSerialDeviceId] = useState<string>('MTG-ESP32-001');
+  const [usbSerialLogs, setUsbSerialLogs] = useState<string[]>([]);
+
   const seenAlertIds = useRef<Set<string>>(new Set());
   const soundEnabledRef = useRef(true);
   const authTokenRef = useRef<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const lastLocalOfflineBeepRef = useRef<number>(0);
+  const serialPortRef = useRef<SerialPortLike | null>(null);
+  const serialReaderRef = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
+  const serialWriterRef = useRef<WritableStreamDefaultWriter<Uint8Array> | null>(null);
+  const serialHeartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const serialActiveRef = useRef(false);
+  const serialDeviceIdRef = useRef<string>('MTG-ESP32-001');
+  const serialDisconnectHandlerRef = useRef<(() => void) | null>(null);
+  const serialVisibilityHandlerRef = useRef<(() => void) | null>(null);
+  const serialAutoAttemptedRef = useRef(false);
+
+  const isInIframe =
+    typeof window !== 'undefined' && (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+  const usbSerialSupported = typeof navigator !== 'undefined' && 'serial' in navigator;
 
   const isOnline = browserOnline && !networkSimulatedOffline;
 
@@ -436,6 +493,17 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authToken, networkSimulatedOffline]);
 
+  // Fallback REST polling when WebSocket is disconnected
+  useEffect(() => {
+    if (!authToken || wsConnected || networkSimulatedOffline || !browserOnline) {
+      return;
+    }
+    const timer = setInterval(() => {
+      void fetchScopedState(authToken);
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [authToken, browserOnline, fetchScopedState, networkSimulatedOffline, wsConnected]);
+
   const apiCall = useCallback(
     async (url: string, options?: RequestInit) => {
       const headers: Record<string, string> = {
@@ -661,7 +729,392 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
     [apiCall]
   );
 
+  const appendSerialLog = useCallback((line: string) => {
+    const clean = line.trim();
+    if (!clean) return;
+    setUsbSerialLogs((prev) => [...prev.slice(-24), clean]);
+  }, []);
+
+  const forwardSerialPayload = useCallback(
+    async (payload: Record<string, unknown>) => {
+      if (!authTokenRef.current) return;
+      try {
+        const res = await fetch('/api/esp32/usb-bridge', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'MediTemp-SPA',
+            Authorization: `Bearer ${authTokenRef.current}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          pending_commands?: string[];
+        };
+        if (
+          res.ok &&
+          Array.isArray(data.pending_commands) &&
+          data.pending_commands.length > 0 &&
+          serialWriterRef.current
+        ) {
+          const enc = new TextEncoder();
+          for (const cmd of data.pending_commands) {
+            try {
+              await serialWriterRef.current.write(enc.encode(`${cmd}\n`));
+              appendSerialLog(`[TX -> ESP32] ${cmd}`);
+            } catch {
+              // Ignore write error if closing
+            }
+          }
+        }
+      } catch {
+        // Ignore transient bridge post errors
+      }
+    },
+    [appendSerialLog]
+  );
+
+  const disconnectEsp32Usb = useCallback(async () => {
+    serialActiveRef.current = false;
+    if (serialHeartbeatRef.current) {
+      clearInterval(serialHeartbeatRef.current);
+      serialHeartbeatRef.current = null;
+    }
+    if (serialVisibilityHandlerRef.current && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', serialVisibilityHandlerRef.current);
+      serialVisibilityHandlerRef.current = null;
+    }
+    const port = serialPortRef.current;
+    if (port && serialDisconnectHandlerRef.current && port.removeEventListener) {
+      port.removeEventListener('disconnect', serialDisconnectHandlerRef.current);
+    }
+    serialDisconnectHandlerRef.current = null;
+
+    try {
+      await serialReaderRef.current?.cancel();
+    } catch {
+      // Ignore cancel errors
+    }
+    try {
+      serialReaderRef.current?.releaseLock();
+    } catch {
+      // Ignore release errors
+    }
+    serialReaderRef.current = null;
+
+    try {
+      await serialWriterRef.current?.close();
+    } catch {
+      // Ignore close errors
+    }
+    try {
+      serialWriterRef.current?.releaseLock();
+    } catch {
+      // Ignore release errors
+    }
+    serialWriterRef.current = null;
+
+    try {
+      await port?.close();
+    } catch {
+      // Ignore port close errors
+    }
+    serialPortRef.current = null;
+    setUsbSerialConnected(false);
+    setUsbSerialPortLabel(null);
+    await forwardSerialPayload({
+      device_id: serialDeviceIdRef.current,
+      event: 'DISCONNECTED',
+    });
+  }, [forwardSerialPayload]);
+
+  const parseAndSendSerialLine = useCallback(
+    async (rawLine: string, deviceId: string, label: string) => {
+      const line = rawLine.trim();
+      if (!line) return;
+      appendSerialLog(line);
+
+      // 1. Structured JSON frame: MTG_SERIAL:{...} or raw {...}
+      const jsonStr = line.startsWith('MTG_SERIAL:')
+        ? line.slice('MTG_SERIAL:'.length).trim()
+        : line.startsWith('{') && line.endsWith('}')
+        ? line
+        : null;
+
+      let targetDeviceId = deviceId;
+
+      if (jsonStr) {
+        try {
+          const parsed = JSON.parse(jsonStr) as {
+            device_id?: string;
+            temperature?: number | null;
+            sensor_connected?: boolean;
+            buzzer_active?: boolean;
+            firmware_version?: string;
+            gps_connected?: boolean;
+          };
+          targetDeviceId = parsed.device_id || deviceId;
+          await forwardSerialPayload({
+            device_id: targetDeviceId,
+            event: 'TELEMETRY',
+            port_label: label,
+            temperature: typeof parsed.temperature === 'number' ? parsed.temperature : null,
+            sensor_connected: typeof parsed.sensor_connected === 'boolean' ? parsed.sensor_connected : true,
+            buzzer_active: typeof parsed.buzzer_active === 'boolean' ? parsed.buzzer_active : undefined,
+            firmware_version: parsed.firmware_version,
+            gps_connected: parsed.gps_connected ?? false,
+          });
+          return;
+        } catch {
+          // Fall through to plain-text parsing
+        }
+      }
+
+      // 2. DS18B20 disconnected error line (-127.00 / SENSOR_ERR / DISCONNECTED)
+      if (/(-127(?:\.0+)?|DEVICE_DISCONNECTED|SENSOR_ERR|PROBE_ERR)/i.test(line)) {
+        await forwardSerialPayload({
+          device_id: targetDeviceId,
+          event: 'TELEMETRY',
+          port_label: label,
+          temperature: null,
+          sensor_connected: false,
+          gps_connected: false,
+        });
+        return;
+      }
+
+      // 3. Ignore ESP32 ROM bootloader & diagnostic log lines (prevents duplicate reads from [TELEMETRY]/[OFFLINE] after MTG_SERIAL)
+      if (/^(ets |rst:0x|boot:0x|configsip:|clk_drv:|mode:|load:0x|entry 0x|\[WIFI\]|\[CONFIG\]|\[CMD\]|\[BUFFER\]|\[ALARM\]|\[SYNC\]|\[TELEMETRY\]|\[OFFLINE\]|\[SENSOR\]|===)/i.test(line)) {
+        return;
+      }
+
+      // 4. Plain text temperature readout (e.g. "Temp=22.35C", "Temperature is: 22.35", or "22.35")
+      const tempMatch =
+        line.match(/(?:temp(?:erature)?(?:\s+is)?|ds18b20|probe(?:\s*\d+)?)\s*[:=]\s*(-?\d+(?:\.\d+)?)\s*°?\s*C?/i) ||
+        line.match(/^(-?\d+(?:\.\d+)?)\s*°?\s*C?$/i);
+      if (tempMatch) {
+        const val = Number(tempMatch[1]);
+        if (Number.isFinite(val) && val > -55 && val < 125) {
+          await forwardSerialPayload({
+            device_id: targetDeviceId,
+            event: 'TELEMETRY',
+            port_label: label,
+            temperature: val,
+            sensor_connected: true,
+            gps_connected: false,
+          });
+        }
+      }
+    },
+    [appendSerialLog, forwardSerialPayload]
+  );
+
+  const attachSerialPort = useCallback(
+    async (port: SerialPortLike, deviceId: string, silentOnBusy = false) => {
+      try {
+        try {
+          await port.open({ baudRate: 115200 });
+        } catch (openErr) {
+          if (!(openErr instanceof Error && openErr.name === 'InvalidStateError')) {
+            throw openErr;
+          }
+        }
+
+        const info = port.getInfo?.();
+        const vid = info?.usbVendorId;
+        const pid = info?.usbProductId;
+        const label =
+          vid === 0x10c4
+            ? 'USB Serial (CP2102 · 115200 baud)'
+            : vid === 0x1a86
+            ? 'USB Serial (CH340 · 115200 baud)'
+            : vid
+            ? `USB Serial (0x${vid.toString(16)}:${(pid ?? 0).toString(16)})`
+            : 'USB Serial (115200 baud)';
+
+        serialPortRef.current = port;
+        serialDeviceIdRef.current = deviceId;
+        serialActiveRef.current = true;
+        setUsbSerialBlocked(false);
+        setUsbSerialDeviceId(deviceId);
+        setUsbSerialPortLabel(label);
+        setUsbSerialConnected(true);
+        appendSerialLog(`[USB] ESP32 DevKit connected on ${label}`);
+
+        if (port.writable && !port.writable.locked) {
+          serialWriterRef.current = port.writable.getWriter();
+        }
+
+        await forwardSerialPayload({
+          device_id: deviceId,
+          event: 'CONNECTED',
+          port_label: label,
+        });
+
+        const onPhysicalDisconnect = () => {
+          appendSerialLog('[USB] ESP32 USB cable unplugged');
+          void disconnectEsp32Usb();
+          toast.warning('ESP32 DevKit USB disconnected');
+        };
+        serialDisconnectHandlerRef.current = onPhysicalDisconnect;
+        port.addEventListener?.('disconnect', onPhysicalDisconnect);
+
+        if (serialHeartbeatRef.current) clearInterval(serialHeartbeatRef.current);
+        serialHeartbeatRef.current = setInterval(() => {
+          if (!serialActiveRef.current) return;
+          void forwardSerialPayload({
+            device_id: serialDeviceIdRef.current,
+            event: 'HEARTBEAT',
+            port_label: label,
+          });
+        }, 4000);
+
+        if (typeof document !== 'undefined') {
+          if (serialVisibilityHandlerRef.current) {
+            document.removeEventListener('visibilitychange', serialVisibilityHandlerRef.current);
+          }
+          const onVisibilityChange = () => {
+            if (document.visibilityState === 'visible' && serialActiveRef.current) {
+              void forwardSerialPayload({
+                device_id: serialDeviceIdRef.current,
+                event: 'HEARTBEAT',
+                port_label: label,
+              });
+            }
+          };
+          serialVisibilityHandlerRef.current = onVisibilityChange;
+          document.addEventListener('visibilitychange', onVisibilityChange);
+        }
+
+        const reader = port.readable?.getReader();
+        if (reader) {
+          serialReaderRef.current = reader;
+          const decoder = new TextDecoder();
+          let buffer = '';
+          void (async () => {
+            try {
+              while (serialActiveRef.current) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                if (value) {
+                  buffer += decoder.decode(value, { stream: true });
+                  const lines = buffer.split(/\r?\n/);
+                  buffer = lines.pop() ?? '';
+                  for (const ln of lines) {
+                    await parseAndSendSerialLine(ln, deviceId, label);
+                  }
+                }
+              }
+            } catch {
+              if (serialActiveRef.current) {
+                appendSerialLog('[USB] Serial read stream closed');
+                void disconnectEsp32Usb();
+              }
+            }
+          })();
+        }
+
+        if (!silentOnBusy) {
+          toast.success('ESP32 DevKit is connected', {
+            description: `${label} streaming live to ${deviceId}`,
+          });
+        }
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to open ESP32 USB serial port';
+        if (err instanceof Error && err.name === 'SecurityError') {
+          setUsbSerialBlocked(true);
+          if (!silentOnBusy) {
+            appendSerialLog('[USB] Blocked by preview iframe Permissions-Policy — click "Open in New Tab (USB)" to connect COM3.');
+            toast.error('USB Serial is blocked inside embedded preview iframe — click "Open in New Tab (USB)" to connect COM3.');
+          }
+        } else if (!silentOnBusy) {
+          appendSerialLog(`[USB ERR] ${msg}`);
+          toast.error(msg);
+        }
+        return false;
+      }
+    },
+    [appendSerialLog, disconnectEsp32Usb, forwardSerialPayload, parseAndSendSerialLine]
+  );
+
+  const connectEsp32Usb = useCallback(
+    async (deviceId = 'MTG-ESP32-001') => {
+      if (!usbSerialSupported) {
+        toast.error('Web Serial USB requires Google Chrome or Microsoft Edge on desktop. Alternatively use Wi-Fi Mode B.');
+        return false;
+      }
+      if (usbSerialConnected) {
+        await disconnectEsp32Usb();
+      }
+
+      setUsbSerialConnecting(true);
+      try {
+        const serialApi = (navigator as NavigatorWithSerial).serial;
+        if (!serialApi) throw new Error('Web Serial API unavailable');
+        const port = await serialApi.requestPort();
+        return await attachSerialPort(port, deviceId, false);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to open ESP32 USB serial port';
+        if (err instanceof Error && err.name === 'NotFoundError') {
+          toast.info('ESP32 USB port selection cancelled');
+        } else if (err instanceof Error && err.name === 'SecurityError') {
+          setUsbSerialBlocked(true);
+          appendSerialLog('[USB] Blocked by preview iframe Permissions-Policy — click "Open in New Tab (USB)" to connect COM3.');
+          toast.error('USB Serial is blocked inside embedded preview iframe — click "Open in New Tab (USB)" to connect COM3.');
+        } else {
+          appendSerialLog(`[USB ERR] ${msg}`);
+          toast.error(msg);
+        }
+        return false;
+      } finally {
+        setUsbSerialConnecting(false);
+      }
+    },
+    [appendSerialLog, attachSerialPort, disconnectEsp32Usb, usbSerialConnected, usbSerialSupported]
+  );
+
+  // Auto-reconnect already-paired ESP32 USB port when logged in on a top-level Chrome/Edge tab
+  useEffect(() => {
+    if (!authToken || !usbSerialSupported || isInIframe || usbSerialConnected || serialAutoAttemptedRef.current) {
+      return;
+    }
+    const serialApi = (navigator as NavigatorWithSerial).serial;
+    if (!serialApi?.getPorts) return;
+    serialAutoAttemptedRef.current = true;
+
+    void (async () => {
+      try {
+        const ports = await serialApi.getPorts!();
+        const espPort =
+          ports.find((p) => {
+            const vid = p.getInfo?.()?.usbVendorId;
+            return vid === 0x10c4 || vid === 0x1a86 || vid === 0x0403 || vid === 0x303a;
+          }) || ports[0];
+        if (espPort && !serialActiveRef.current) {
+          await attachSerialPort(espPort, 'MTG-ESP32-001', true);
+        }
+      } catch {
+        // Ignore if permissions policy disallows getPorts
+      }
+    })();
+  }, [attachSerialPort, authToken, isInIframe, usbSerialConnected, usbSerialSupported]);
+
+  useEffect(() => {
+    return () => {
+      serialActiveRef.current = false;
+      if (serialHeartbeatRef.current) clearInterval(serialHeartbeatRef.current);
+      if (serialVisibilityHandlerRef.current && typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', serialVisibilityHandlerRef.current);
+      }
+    };
+  }, []);
+
   const logout = useCallback(() => {
+    void disconnectEsp32Usb();
+    serialAutoAttemptedRef.current = false;
+    setUsbSerialBlocked(false);
     wsRef.current?.close();
     setAuthToken(null);
     setCurrentUser(null);
@@ -681,7 +1134,7 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
       // Ignore history errors
     }
     void refreshCatalog();
-  }, [refreshCatalog]);
+  }, [disconnectEsp32Usb, refreshCatalog]);
 
   const toggleSimulatedOffline = useCallback((offline: boolean) => {
     setNetworkSimulatedOffline(offline);
@@ -747,6 +1200,44 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
   const excursionSummary = useMemo(() => {
     return computeExcursionSummary(activeExcursions, activeReadings, nowMs);
   }, [activeExcursions, activeReadings, nowMs]);
+
+  const esp32ConnectedDevice = useMemo(() => {
+    if (!state) return null;
+    if (usbSerialConnected) {
+      return state.devices.find((d) => d.id === usbSerialDeviceId) ?? activeDevice ?? state.devices[0] ?? null;
+    }
+    const staleThresholdMs = Math.max(90_000, (state.settings.stale_timeout_seconds ?? 20) * 1000);
+    const liveUsbDevice = state.devices.find(
+      (d) =>
+        d.network_status === 'USB_SERIAL_115200' &&
+        d.connection_status !== 'OFFLINE' &&
+        d.last_seen &&
+        nowMs - Date.parse(d.last_seen) <= staleThresholdMs
+    );
+    if (liveUsbDevice) return liveUsbDevice;
+
+    if (state.settings.operation_mode === 'LIVE_IOT') {
+      const wifiDevice = state.devices.find(
+        (d) =>
+          (d.connection_status === 'ONLINE' || d.connection_status === 'SENSOR_DISCONNECTED') &&
+          !d.wifi_status.includes('Simulated') &&
+          !d.wifi_status.includes('Awaiting') &&
+          d.last_seen &&
+          nowMs - Date.parse(d.last_seen) <= (state.settings.stale_timeout_seconds ?? 20) * 1000
+      );
+      if (wifiDevice) return wifiDevice;
+    }
+    return null;
+  }, [activeDevice, nowMs, state, usbSerialConnected, usbSerialDeviceId]);
+
+  const isEsp32Connected = usbSerialConnected || Boolean(esp32ConnectedDevice);
+  const esp32Transport: 'USB_SERIAL' | 'WIFI_HTTP' | null = usbSerialConnected
+    ? 'USB_SERIAL'
+    : esp32ConnectedDevice?.network_status === 'USB_SERIAL_115200'
+    ? 'USB_SERIAL'
+    : esp32ConnectedDevice
+    ? 'WIFI_HTTP'
+    : null;
 
   const triggerScenario = useCallback(
     async (scenario: string, shipmentId?: string) => {
@@ -1137,6 +1628,18 @@ export function MediTempProvider({ children }: { children: React.ReactNode }) {
         unacknowledgedCount,
         evaluation,
         excursionSummary,
+        isEsp32Connected,
+        esp32Transport,
+        esp32ConnectedDevice,
+        isInIframe,
+        usbSerialSupported,
+        usbSerialBlocked,
+        usbSerialConnected,
+        usbSerialConnecting,
+        usbSerialPortLabel,
+        usbSerialLogs,
+        connectEsp32Usb,
+        disconnectEsp32Usb,
         loginWithPassword,
         claimAdminPassword,
         changeOwnPassword,

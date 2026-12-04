@@ -53,11 +53,13 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
     const cutoffMs =
       range === '1H' ? 3_600_000 : range === '6H' ? 21_600_000 : 86_400_000;
 
-    return readings
+    return [...readings]
       .filter((r) => {
         const ts = Date.parse(r.recorded_at);
-        return Number.isFinite(ts) && now - ts <= cutoffMs;
+        if (!Number.isFinite(ts)) return false;
+        return showTimeFilter ? now - ts <= cutoffMs : true;
       })
+      .sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at))
       .map((r) => {
         const d = new Date(r.recorded_at);
         return {
@@ -80,7 +82,7 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
           isSimulated: r.is_simulated,
         };
       });
-  }, [readings, range]);
+  }, [readings, range, showTimeFilter]);
 
   const yBounds = useMemo(() => {
     const temps = filteredData

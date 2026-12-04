@@ -437,7 +437,16 @@ export const ShipmentsPage: React.FC = () => {
                 <Input
                   placeholder="e.g. Atman Acharya"
                   value={driverName}
-                  onChange={(e) => setDriverName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setDriverName(nextName);
+                    if (selectedDriverId) {
+                      const matched = drivers.find((d) => d.id === selectedDriverId);
+                      if (!matched || matched.name !== nextName) {
+                        setSelectedDriverId('');
+                      }
+                    }
+                  }}
                   required
                 />
               </div>

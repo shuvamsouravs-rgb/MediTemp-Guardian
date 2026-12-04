@@ -31,6 +31,9 @@ export const LiveMonitoringPage: React.FC = () => {
     activeAlerts,
     evaluation,
     excursionSummary,
+    isEsp32Connected,
+    esp32Transport,
+    esp32ConnectedDevice,
     acknowledgeAlert,
     sendDeviceCommand,
   } = useMediTemp();
@@ -99,8 +102,17 @@ export const LiveMonitoringPage: React.FC = () => {
       {/* Top Action Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-mono text-[var(--mt-accent-text)]">
-            {isDemo ? 'SIMULATED DATA' : 'LIVE ESP32 STREAM'} · {activeShipment?.shipment_code ?? 'UNASSIGNED'}
+          <p className="text-xs font-mono text-[var(--mt-accent-text)] flex flex-wrap items-center gap-2">
+            <span>
+              {isEsp32Connected
+                ? `ESP32 DevKit is connected (${esp32ConnectedDevice?.id ?? 'MTG-ESP32-001'} · ${
+                    esp32Transport === 'USB_SERIAL' ? 'USB 115200' : 'Wi-Fi'
+                  })`
+                : isDemo
+                ? 'SIMULATED DATA'
+                : 'LIVE ESP32 STREAM'}{' '}
+              · {activeShipment?.shipment_code ?? 'UNASSIGNED'}
+            </span>
           </p>
           <h2 className="text-xl font-bold font-display text-[var(--mt-text)]">Real-Time Cold-Chain Monitor</h2>
         </div>

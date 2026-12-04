@@ -698,6 +698,105 @@ app.post('/api/esp32/ack', (req, res) => {
   return res.json({ ok: true });
 });
 
+app.post('/api/esp32/usb-bridge', (req, res) => {
+  const session = requireAuth(req, res);
+  if (!session) return;
+
+  const {
+    device_id,
+    event,
+    port_label,
+    temperature,
+    sensor_connected,
+    gps_connected,
+    firmware_version,
+    buzzer_active,
+  } = req.body ?? {};
+
+  if (typeof device_id !== 'string' || !device_id.trim()) {
+    return res.status(400).json({ error: 'Missing device_id' });
+  }
+  const dev = store.getDevice(device_id.trim());
+  if (!dev) return res.status(404).json({ error: 'Unknown device_id' });
+
+  if (!store.isDeviceAssignedToDriver(dev.id, session)) {
+    return res.status(403).json({ error: 'You are not authorized to bridge this device.' });
+  }
+
+  const normalizedEvent = typeof event === 'string' ? event.trim().toUpperCase() : 'HEARTBEAT';
+  const nowIso = new Date().toISOString();
+  const safePortLabel = typeof port_label === 'string' && port_label.trim() ? port_label.trim().slice(0, 64) : 'USB Serial (115200 baud)';
+
+  if (normalizedEvent === 'DISCONNECTED') {
+    store.updateDevice(dev.id, {
+      connection_status: 'OFFLINE',
+      sensor_connected: false,
+      buzzer_active: false,
+      red_led_active: false,
+      green_led_active: false,
+      wifi_status: 'USB Serial Disconnected',
+      network_status: 'USB_DISCONNECTED',
+    });
+    return res.json({ ok: true, connection_status: 'OFFLINE', pending_commands: [] });
+  }
+
+  if (store.getPublicState().settings.operation_mode === 'DEMO') {
+    store.updateSettings({ operation_mode: 'LIVE_IOT', demo_auto_drift: false });
+  }
+
+  if (normalizedEvent === 'TELEMETRY') {
+    const parsedSensorConnected = typeof sensor_connected === 'boolean' ? sensor_connected : true;
+    let parsedTemp: number | null = null;
+    if (parsedSensorConnected && temperature !== null && temperature !== undefined) {
+      const num = Number(temperature);
+      if (!Number.isFinite(num) || num < -80 || num > 125) {
+        return res.status(400).json({ error: 'Temperature must be a valid finite number between -80 and 125 °C' });
+      }
+      parsedTemp = Number(num.toFixed(2));
+    }
+
+    const result = store.ingestTelemetry({
+      deviceId: dev.id,
+      temperature: parsedTemp,
+      sensorConnected: parsedSensorConnected,
+      isSimulated: false,
+      ipAddress: 'USB-COM3',
+      wifiStatus: `ESP32 DevKit (${safePortLabel})`,
+      networkStatus: 'USB_SERIAL_115200',
+      firmwareVersion: typeof firmware_version === 'string' && firmware_version.trim() ? firmware_version.trim().slice(0, 32) : undefined,
+      gpsConnected: typeof gps_connected === 'boolean' ? gps_connected : false,
+    });
+
+    return res.json({
+      ok: true,
+      connection_status: parsedSensorConnected ? 'ONLINE' : 'SENSOR_DISCONNECTED',
+      evaluated_status: result.evaluation.status,
+      thresholds: result.thresholds,
+      alarm: result.alarm,
+      pending_commands: result.pending_commands,
+    });
+  }
+
+  // CONNECTED or HEARTBEAT
+  const updated = store.updateDevice(dev.id, {
+    last_seen: nowIso,
+    last_heartbeat_at: nowIso,
+    connection_status: sensor_connected === false ? 'SENSOR_DISCONNECTED' : 'ONLINE',
+    ip_address: dev.ip_address || 'USB-COM3',
+    wifi_status: `ESP32 DevKit (${safePortLabel})`,
+    network_status: 'USB_SERIAL_115200',
+    firmware_version: typeof firmware_version === 'string' && firmware_version.trim() ? firmware_version.trim().slice(0, 32) : dev.firmware_version,
+    buzzer_active: typeof buzzer_active === 'boolean' ? buzzer_active : dev.buzzer_active,
+  });
+  const pendingCommands = store.consumePendingCommands(dev.id);
+
+  return res.json({
+    ok: true,
+    connection_status: updated?.connection_status ?? 'ONLINE',
+    pending_commands: pendingCommands,
+  });
+});
+
 // ============================================================================
 // Role-Protected Dashboard & Portal REST API Endpoints (/api/*)
 // ============================================================================

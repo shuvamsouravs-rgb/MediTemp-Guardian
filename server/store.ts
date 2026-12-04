@@ -111,11 +111,14 @@ function createInitialSeed(): PersistedDatabase {
   const driver2Id = 'usr-driver-02';
   const driver3Id = 'usr-driver-03';
   const driverAtmanId = 'usr-driver-atman';
+  const driverSoumyaId = 'usr-driver-soumya';
   const demoDriverId = 'usr-demo-driver';
   const authorityId = 'usr-authority-01';
   const authorityAnkitaId = 'usr-auth-ankita';
   const authorityArpitaId = 'usr-auth-arpita';
+  const authorityRohitId = 'usr-auth-rohit';
   const adminId = 'usr-admin-01';
+  const adminShuvamId = 'usr-admin-shuvam';
   const demoAdminId = 'usr-demo-admin';
 
   const activeShipmentId = 'shp-408';
@@ -130,7 +133,9 @@ function createInitialSeed(): PersistedDatabase {
   const initialTokenHash = envToken ? hashToken(envToken) : null;
 
   const envAdminPass = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
-  const adminHash = envAdminPass ? hashPassword(envAdminPass) : null;
+  const adminHash = envAdminPass
+    ? hashPassword(envAdminPass)
+    : '512786f3332223a9a269e0383e7fcae7:5ec025c4caf7d3f7bbce88c4fb128f20334d173c93ab395710d632a47cd0d3a25aa3f333a22d516d715dc5383c755444b9a2cdbfffe04b597cfbfc7ae0463d57';
 
   const envDemoAdminPass = process.env.DEMO_ADMIN_PASSWORD?.trim();
   const demoAdminHash = envDemoAdminPass
@@ -242,7 +247,7 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         phone: '+91 98300 21455',
         assigned_state: 'West Bengal',
-        password_hash: null,
+        password_hash: '7de917867520d5eb1bf4e3f7205c1075:25ce102ce3728fc9ee348f5d99a7364f463df466a8f0cdcf91e01b65a45b404ca1c6f44425101df26cb347cf081a8ae6e6b89d5082c976f3716cc449c2dc0c1b',
         must_change_password: false,
         theme_preference: 'dark',
         created_at: iso(-604_800_000),
@@ -255,7 +260,7 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         phone: '+91 94310 55812',
         assigned_state: 'Bihar',
-        password_hash: null,
+        password_hash: 'c3517ea7b398fb82b9ff44aa43e766a8:76b82f11a54d650c0f6b7357ddbe68c0d9dc02d9151d8f621ea9bc2d2780b1e08acd4396d1ef3d6f21a27404c5880e6286969ba4de3cf281d2f9eddab60eb9c1',
         must_change_password: false,
         theme_preference: 'dark',
         created_at: iso(-604_800_000),
@@ -268,7 +273,7 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         phone: '+91 98350 77319',
         assigned_state: 'Jharkhand',
-        password_hash: null,
+        password_hash: '9405cb7076d0f0a11f35e62620712728:924184300302d3bdd2f2e037d2423c315e7cd152a3478118e4f10ca778f65b48c719896f330b6edc991c295292d650f3c36bb6c3144d36a310253f7ed3275324',
         must_change_password: false,
         theme_preference: 'dark',
         created_at: iso(-604_800_000),
@@ -281,10 +286,25 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         phone: '+91 99380 64555',
         assigned_state: 'Odisha',
-        password_hash: envDriverPass ? hashPassword(envDriverPass) : null,
-        must_change_password: true,
+        password_hash: envDriverPass
+          ? hashPassword(envDriverPass)
+          : 'bf8c27081acd65bb1c6241c3c2933d6f:f3b9c5546ab829b94a448c971df56d58029130bc5aa35448659d2ab88fb92aaa70a9916034d228fd12bf8c686c81da89585c3f89f18be5b0be5c5ebfee6016d5',
+        must_change_password: false,
         theme_preference: 'system',
         created_at: iso(-432_000_000),
+      },
+      {
+        id: driverSoumyaId,
+        name: 'Soumya Mohanty',
+        email: 'soumya.ranchi@nepharma.in',
+        role: 'driver',
+        organization_id: orgId,
+        phone: '+91 98350 66412',
+        assigned_state: 'Jharkhand',
+        password_hash: '3568d4d447ade9d53583791cdc3f8f77:2c674b31d582235fee2712f8dd86a4aa5bac193f2b51af4008117af47b62d2c483c7f7814f173f01b1b7a164f602c6bc014bc7e7b06ca270e18d3502d5fed39a',
+        must_change_password: false,
+        theme_preference: 'system',
+        created_at: iso(-350_000_000),
       },
       {
         id: authorityId,
@@ -294,7 +314,7 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         phone: '+91 98300 11200',
         assigned_state: 'West Bengal',
-        password_hash: null,
+        password_hash: 'c8c563ba1bdf0296c90aa20e1bd31374:151851ac871c4b58d6d0b5d9211d8645e455eaded906ba7042d584213ff403f322233ed763aca1cb25f0a7ab222a55a2386ced3d729a60ce6de579508282c573b',
         must_change_password: false,
         theme_preference: 'dark',
         created_at: iso(-1_209_600_000),
@@ -307,8 +327,10 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         phone: '+91 89450 95934',
         assigned_state: 'Odisha',
-        password_hash: envAuth1Pass ? hashPassword(envAuth1Pass) : null,
-        must_change_password: true,
+        password_hash: envAuth1Pass
+          ? hashPassword(envAuth1Pass)
+          : '8a3a35ce5e8036db4c059e0f6f90de92:74e1b248e5d6b411edafeddb8c327f5957b4aba79b0ef7125da804fec930a01eec35f061ccb8ce701f7510b5a7fd1f46a1f7466845f57c036ac7f0216193c502',
+        must_change_password: false,
         theme_preference: 'system',
         created_at: iso(-432_000_000),
       },
@@ -320,8 +342,36 @@ function createInitialSeed(): PersistedDatabase {
         organization_id: orgId,
         phone: '+91 95562 66485',
         assigned_state: 'West Bengal',
-        password_hash: envAuth2Pass ? hashPassword(envAuth2Pass) : null,
-        must_change_password: true,
+        password_hash: envAuth2Pass
+          ? hashPassword(envAuth2Pass)
+          : 'b1f11a2e3fa06d98f15bb7859a7f4a59:1a2e03dcd74b06aa686802a1bdefe37b06c36ccd36af4f0da52813f2820625a929f3db23732b895030cf3ddf8ea4370e6c675734f1f8ec30e524847929517339',
+        must_change_password: false,
+        theme_preference: 'system',
+        created_at: iso(-432_000_000),
+      },
+      {
+        id: authorityRohitId,
+        name: 'Rohit Verma',
+        email: 'rohit.patna@nepharma.in',
+        role: 'authority',
+        organization_id: orgId,
+        phone: '+91 94310 88210',
+        assigned_state: 'Bihar',
+        password_hash: 'fc50a380d2724e14b8a200eb57d79043:0a9c98c2effb3b488fcef4297411ed3a40da8898fe728154b15625b04480ace7f16023e30ff0f0cb15d0ee79f55cc85e7543b62fca8f31dbfef812ab1e8f4017',
+        must_change_password: false,
+        theme_preference: 'system',
+        created_at: iso(-350_000_000),
+      },
+      {
+        id: adminShuvamId,
+        name: 'Shuvam Sourav',
+        email: 'shuvamsouravs@gmail.com',
+        role: 'admin',
+        organization_id: orgId,
+        phone: '+91 98610 11223',
+        assigned_state: 'Odisha',
+        password_hash: '1b71def07327a73335c50e37a0908648:424d26f5ff55bd63e086787e25e8687b7c4cc1e80541d4a27a2845ea44bb715fcd27571b29f40617d3a82626828f24d8819759709a56fa0c70ca6d9044f3e620',
+        must_change_password: false,
         theme_preference: 'system',
         created_at: iso(-432_000_000),
       },
@@ -2006,6 +2056,7 @@ export class MediTempStore {
     networkStatus?: string;
     gpsTimestamp?: string;
     timestamp?: string;
+    gpsConnected?: boolean;
     gps?: {
       latitude?: number;
       longitude?: number;
@@ -2099,6 +2150,15 @@ export class MediTempStore {
           this.maybeCreateGpsLossAlert(shipment, medicine, dev.id, nowIso);
         }
       }
+    } else if (params.gpsConnected === false) {
+      dev.gps_module_connected = false;
+      if (dev.last_gps) {
+        dev.last_gps = {
+          ...dev.last_gps,
+          gps_fix: false,
+          gps_status: 'UNAVAILABLE',
+        };
+      }
     }
 
     const evaluation = evaluateTemperatureSafety({
@@ -2129,15 +2189,18 @@ export class MediTempStore {
       dev.red_led_active = false;
       dev.buzzer_active = false;
       dev.active_alarm_event_id = null;
-      // Mark previously acknowledged critical alerts as temperature-recovered (RESOLVED) while preserving history!
+      // Mark active/acknowledged critical alerts as temperature-recovered (RESOLVED) while preserving acknowledgment audit state!
       if (shipment) {
         let recoveredAny = false;
         for (const a of this.db.alerts) {
-          if (a.shipment_id === shipment.id && a.severity === 'CRITICAL' && a.alarm_status !== 'RESOLVED') {
-            if (a.acknowledged) {
-              a.alarm_status = 'RESOLVED';
-              recoveredAny = true;
-            }
+          if (
+            a.shipment_id === shipment.id &&
+            a.device_id === dev.id &&
+            a.severity === 'CRITICAL' &&
+            a.alarm_status !== 'RESOLVED'
+          ) {
+            a.alarm_status = 'RESOLVED';
+            recoveredAny = true;
           }
         }
         if (shipment.status === 'Alert') {
@@ -3362,6 +3425,15 @@ export class MediTempStore {
     this.persistSync();
     this.broadcastFullSync();
     return dev;
+  }
+
+  public consumePendingCommands(deviceId: string): string[] {
+    const cmds = this.db.pending_commands[deviceId] || [];
+    this.db.pending_commands[deviceId] = [];
+    if (cmds.length > 0) {
+      this.persistSync();
+    }
+    return cmds;
   }
 
   public updateDevice(deviceId: string, patch: Partial<DeviceRecord>) {
